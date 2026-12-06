@@ -1,0 +1,44 @@
+# Pinball Studio
+
+A separate browser-based Blockly editor for Pinball Driver game definitions. The firmware project lives in the neighboring `PinballDriver` directory.
+
+## Run locally
+
+Use Node.js 20.19+ or 22.12+.
+
+```powershell
+cd C:\Users\John\Documents\ChatGPT\PY32\PinballEditor
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite. Use `npm run build` for a static production build in `dist`, and `npm test` for the JSON roundtrip and language checks.
+
+## Editing a game
+
+- Open JSON to import a game, or load the bundled Red Baron definition.
+- Indicators, Rollovers and Behaviors are top-level blocks. Counters are editable declarations in the left panel.
+- Choose an object on the left to view just its rules. Add readable actions from Scoring, Lights, Behaviors, Conditions, Values, and Replay. Object dropdowns select from the game declarations.
+- Common blocks read like "Add 1000 to ScoreCounter", "Turn ARollover On", and "Activate ACE". Generic method/function calls remain under Advanced for extensions.
+- Select an object to edit its handler source in the inspector, then apply it to rebuild the blocks.
+- Game JSON edits the entire definition. Bindings edits the hardware and touchscreen mappings.
+- Export JSON downloads UTF-8 game JSON with normal string escaping. The original source of unmodified handlers and additional JSON fields are preserved.
+- Valid changes are saved in this browser's local storage. Export a file for a portable copy.
+
+Language and object names ignore case. Duplicate declarations are checked before export. Unknown handler syntax remains in editable source blocks and produces a warning instead of being discarded.
+
+Hardware mappings use global zero-based ports and may map several ports to the same logical name. Editing a block's name updates visual object references and binding references. References inside preserved raw-source blocks require manual editing.
+
+This editor creates game definitions. Hardware upload, the ESP32 game runtime, a touchscreen layout designer, and Tree tweening are separate work.
+
+## Simulator
+
+Open the **Simulator** tab to run the current game definition locally. It runs `on-PowerOn`, initializes counters to zero and lights Off, and provides the configured touchscreen actions, including **Start Game**. Rollover clicks represent separate ball arrivals, gated by `GameActive` when declared. Indicators are display-only; their state and color change only through game handlers.
+
+Controls show global Port numbers, GUI, or Internal labels. Multiple mappings are listed together. GUI controls precede ports in ascending order, followed by internal indicators. Internal counters appear last.
+
+All counters appear as read-only number fields. Circle colors follow each hardware entry's appearance mappings, including custom `Show()` modes and the White/Black defaults. Shared mappings show a circle for each output. Internal indicators also have a simulated circle.
+
+The interpreter supports the current Red Baron methods, case-insensitive names, nested conditions, explicit activation, random values, replay matching, and timed bonus payout. A new rollover finishes the outstanding bonus and resumes its handler before dispatching the new arrival. Unknown methods and invalid programs stop with a visible error; game source is never evaluated as JavaScript. Nested timed payouts inside replay callbacks are currently rejected.
+
+**Reset simulation** reloads the current definition and reruns PowerOn. Returning from editing reloads the simulator if the definition changed; otherwise it retains the simulated state. Timers pause outside this tab or while the browser page is hidden. Simulated values are never written into exported JSON or the saved definition. No hardware connection is used.

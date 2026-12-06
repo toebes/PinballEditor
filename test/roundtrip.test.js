@@ -1,0 +1,169 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  Blockly,
+  loadGame,
+  exportGame,
+  bodySource,
+  setBody,
+} from "../src/blocks.js";
+import { parseGameJson, validateGame } from "../src/model.js";
+import { parseProgram, printProgram } from "../src/language.js";
+
+const redBaron = JSON.parse(
+  readFileSync(
+    new URL("../public/red-baron.game.json", import.meta.url),
+    "utf8",
+  ),
+);
+
+test("full Red Baron roundtrip preserves original handler source, maps, counters and extra fields", () => {
+  const input = structuredClone(redBaron);
+  input.editorExtension = { retained: ["custom", 42] };
+  const workspace = new Blockly.Workspace();
+  try {
+    const originals = loadGame(workspace, input);
+    assert.equal(workspace.getTopBlocks(false).length, 27);
+    assert.equal(workspace.getBlocksByType("pb_source").length, 0);
+    const actual = JSON.parse(
+      JSON.stringify(exportGame(workspace, input, originals)),
+    );
+    assert.deepEqual(actual, input);
+    assert.equal(
+      validateGame(actual).filter((issue) => issue.severity === "error").length,
+      0,
+    );
+  } finally {
+    workspace.dispose();
+  }
+});
+
+test("block edits produce updated handler code while bindings remain intact", () => {
+  const workspace = new Blockly.Workspace();
+  try {
+    const originals = loadGame(workspace, redBaron);
+    const root = workspace
+      .getBlocksByType("pb_behavior")
+      .find((block) => block.getFieldValue("NAME") === "on-ReplayAward");
+    const number = root.getInputTargetBlock("BODY").getInputTargetBlock("ARG0");
+    number.setFieldValue("2", "VALUE");
+    const actual = exportGame(workspace, redBaron, originals);
+    assert.equal(actual.Behaviors["on-ReplayAward"], "GameCounter.Add(2);");
+    assert.deepEqual(actual.bindings, redBaron.bindings);
+  } finally {
+    workspace.dispose();
+  }
+});
+
+test("unrecognized imported syntax is preserved as source and remains editable", () => {
+  const game = {
+    name: "Future",
+    formatVersion: 1,
+    Rollovers: { Target: "Future ?? syntax;" },
+  };
+  const workspace = new Blockly.Workspace();
+  try {
+    const originals = loadGame(workspace, game);
+    assert.equal(workspace.getBlocksByType("pb_source").length, 1);
+    assert.equal(
+      exportGame(workspace, game, originals).Rollovers.Target,
+      game.Rollovers.Target,
+    );
+    const root = workspace.getBlocksByType("pb_rollover")[0];
+    setBody(root, "Target.Off();");
+    assert.equal(bodySource(root), "Target.Off();");
+  } finally {
+    workspace.dispose();
+  }
+});
+
+test("parser supports case-insensitive keywords, nested calls, strings and nearest else", () => {
+  const code =
+    'IF State.Equals(oN) if Other.Equals(Off) Lamp.Show("red\\nblue"); else Score.Add(Random(-1, 5));';
+  const ast = parseProgram(code);
+  assert.equal(ast[0].no, null);
+  assert.ok(ast[0].yes.no);
+  assert.deepEqual(
+    parseProgram(printProgram(ast)),
+    parseProgram(printProgram(parseProgram(printProgram(ast)))),
+  );
+});
+
+test("duplicate JSON keys, case collisions, invalid ports and malformed files are rejected", () => {
+  assert.throws(
+    () => parseGameJson('{"name":"X","formatVersion":1,"name":"Y"}'),
+    /Duplicate/,
+  );
+  assert.throws(
+    () =>
+      parseGameJson(
+        '{"name":"X","formatVersion":1,"Indicators":["Lamp","lamp"]}',
+      ),
+    /Duplicate/,
+  );
+  assert.throws(
+    () =>
+      parseGameJson(
+        '{"name":"X","formatVersion":1,"Behaviors":{"custom":"","CUSTOM":""}}',
+      ),
+    /Duplicate/,
+  );
+  assert.throws(() => parseGameJson('{"name":"X",}'));
+  const game = structuredClone(redBaron);
+  game.bindings.hardware[0].port = -1;
+  assert.throws(() => parseGameJson(JSON.stringify(game)), /nonnegative/);
+});
+
+test("shared logical names at different global ports survive import and export", () => {
+  const game = structuredClone(redBaron);
+  game.bindings.hardware.push({
+    name: "extraballwhenlit",
+    port: 17,
+    kind: "sensorLed",
+  });
+  assert.doesNotThrow(() => parseGameJson(JSON.stringify(game)));
+  const workspace = new Blockly.Workspace();
+  try {
+    const originals = loadGame(workspace, game);
+    assert.deepEqual(
+      exportGame(workspace, game, originals).bindings,
+      game.bindings,
+    );
+  } finally {
+    workspace.dispose();
+  }
+});
+
+test("friendly blocks retain references and edits across workspace serialization", () => {
+  const workspace = new Blockly.Workspace();
+  const restored = new Blockly.Workspace();
+  try {
+    loadGame(workspace, redBaron);
+    assert.equal(workspace.getBlocksByType("pb_call").length, 0);
+    assert.equal(workspace.getBlocksByType("pb_value_call").length, 0);
+    const root = workspace
+      .getBlocksByType("pb_behavior")
+      .find((block) => block.getFieldValue("NAME") === "on-ReplayAward");
+    const action = root.getInputTargetBlock("BODY");
+    assert.equal(action.type, "pb_friendly_add");
+    assert.equal(action.getFieldValue("OBJECT"), "GameCounter");
+    action.setFieldValue("BallCounter", "OBJECT");
+    action.getInputTargetBlock("ARG0").setFieldValue("3", "VALUE");
+    assert.equal(bodySource(root), "BallCounter.Add(3);");
+    restored.pinballGame = redBaron;
+    Blockly.serialization.workspaces.load(
+      Blockly.serialization.workspaces.save(workspace),
+      restored,
+    );
+    const savedRoot = restored
+      .getBlocksByType("pb_behavior")
+      .find((block) => block.getFieldValue("NAME") === "on-ReplayAward");
+    assert.equal(bodySource(savedRoot), "BallCounter.Add(3);");
+    setBody(root, "CustomCounter.Add(7); FutureLamp.Off();");
+    assert.equal(bodySource(root), "CustomCounter.Add(7);\nFutureLamp.Off();");
+  } finally {
+    workspace.dispose();
+    restored.dispose();
+  }
+});

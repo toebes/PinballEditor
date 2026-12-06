@@ -1,0 +1,741 @@
+import { createSimulatorView } from "./simulator-view.js";
+import "./style.css";
+import {
+  Blockly,
+  toolbox,
+  rootTypes,
+  loadGame,
+  exportGame,
+  bodySource,
+  setBody,
+  renderWorkspace,
+} from "./blocks.js";
+import {
+  emptyGame,
+  parseGameJson,
+  renameBindings,
+  validIdentifier,
+  validateGame,
+} from "./model.js";
+
+const $ = (id) => document.getElementById(id);
+const storageKey = "pinball-studio-draft-v1";
+let base = emptyGame();
+let originals = new Map();
+let selected = null;
+let focusedId = null;
+let busy = false;
+let currentView = "blocks";
+let sourceDirty = false;
+let hasChanges = false;
+let viewDirty = false;
+let refreshTimer;
+let toastTimer;
+const workspace = Blockly.inject("canvas", {
+  toolbox,
+  renderer: "zelos",
+  grid: { spacing: 22, length: 2, colour: "#d8e1ee", snap: false },
+  zoom: {
+    controls: true,
+    wheel: true,
+    startScale: 0.78,
+    maxScale: 1.5,
+    minScale: 0.2,
+  },
+  move: { scrollbars: true, drag: true, wheel: false },
+  trashcan: true,
+  sounds: false,
+  theme: Blockly.Theme.defineTheme("pinball", {
+    base: Blockly.Themes.Classic,
+    fontStyle: { family: "DM Sans, sans-serif", weight: "500", size: 12 },
+    componentStyles: {
+      workspaceBackgroundColour: "#f5f7fb",
+      toolboxBackgroundColour: "#edf1f7",
+      flyoutBackgroundColour: "#e8eef7",
+      scrollbarColour: "#bcc9da",
+      scrollbarOpacity: 0.6,
+    },
+  }),
+});
+
+const simulatorView = createSimulatorView($("simulator-view"), checkedGame);
+
+function toast(message) {
+  $("toast").textContent = message;
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    $("toast").hidden = true;
+  }, 5000);
+}
+function confirmReplace(message) {
+  if (!hasChanges && !sourceDirty && !viewDirty) return Promise.resolve(true);
+  $("confirm-message").textContent = message;
+  $("confirm-dialog").showModal();
+  return new Promise((resolve) => {
+    const finish = (answer) => {
+      $("confirm-dialog").close();
+      resolve(answer);
+    };
+    $("confirm-yes").onclick = () => finish(true);
+    $("confirm-cancel").onclick = () => finish(false);
+    $("confirm-dialog").oncancel = (event) => {
+      event.preventDefault();
+      finish(false);
+    };
+  });
+}
+function collect() {
+  const game = exportGame(workspace, base, originals);
+  game.name = $("game-name").value;
+  return game;
+}
+function checkedGame() {
+  if (sourceDirty)
+    throw new Error("Apply your handler source edits before exporting.");
+  const game = collect();
+  const errors = validateGame(game).filter(
+    (issue) => issue.severity === "error",
+  );
+  if (errors.length)
+    throw new Error(errors.map((issue) => issue.message).join("\n"));
+  return game;
+}
+function showIssues(issues) {
+  const errors = issues.filter((issue) => issue.severity === "error");
+  $("status-dot").className =
+    `status-dot ${errors.length ? "error" : issues.length ? "warning" : ""}`;
+  $("validation-summary").textContent = errors.length
+    ? `${errors.length} issue${errors.length === 1 ? "" : "s"} to resolve`
+    : issues.length
+      ? `${issues.length} source warning${issues.length === 1 ? "" : "s"}`
+      : "Ready to export";
+  $("issues").replaceChildren();
+  for (const issue of issues) {
+    const p = document.createElement("p");
+    p.className = issue.severity;
+    p.textContent = issue.message;
+    $("issues").append(p);
+  }
+  if (!issues.length) {
+    const p = document.createElement("p");
+    p.textContent =
+      "No structural issues found. Hardware execution is separate from this editor.";
+    $("issues").append(p);
+  }
+}
+function refresh() {
+  if (busy) return;
+  workspace.pinballGame = base;
+  let game;
+  try {
+    game = collect();
+    workspace.pinballGame = game;
+    const issues = validateGame(game);
+    showIssues(issues);
+    if (!issues.some((issue) => issue.severity === "error")) {
+      localStorage.setItem(storageKey, JSON.stringify(game));
+      $("draft-state").textContent = "Saved in this browser";
+    } else $("draft-state").textContent = "Resolve issues to save";
+  } catch (error) {
+    showIssues([{ message: error.message, severity: "error" }]);
+    $("draft-state").textContent = "Incomplete blocks";
+  }
+  focusCanvas();
+  renderExplorer();
+  if (selected && !sourceDirty) updateInspector();
+  const counts = workspace
+    .getTopBlocks(false)
+    .filter((block) => rootTypes[block.type]).length;
+  $("object-count").textContent =
+    `${counts} blocks · ${(base.Counters || []).length} counters`;
+}
+function replaceGame(game) {
+  simulatorView.invalidate();
+  busy = true;
+  Blockly.Events.disable();
+  try {
+    base = structuredClone(game);
+    originals = loadGame(workspace, game);
+    selected = null;
+    sourceDirty = false;
+    viewDirty = false;
+    $("game-name").value = game.name;
+  } finally {
+    Blockly.Events.enable();
+    busy = false;
+  }
+  hasChanges = false;
+  workspace.pinballGame = base;
+  const first =
+    workspace
+      .getBlocksByType("pb_rollover", false)
+      .find((root) => root.getFieldValue("NAME") === "ARollover") ||
+    workspace.getBlocksByType("pb_rollover", false)[0] ||
+    workspace.getTopBlocks(false)[0];
+  focusedId = first?.id || null;
+  selected = first || null;
+  workspace.clearUndo();
+  arrange();
+  refresh();
+  updateInspector();
+}
+function rootOf(block) {
+  if (!block) return null;
+  const root = block.getRootBlock();
+  return rootTypes[root.type] ? root : null;
+}
+function selectRoot(root, center = true) {
+  if (sourceDirty && selected?.id !== root?.id) {
+    toast("Apply your source edits before selecting another object.");
+    return;
+  }
+  selected = root;
+  if (root) {
+    focusedId = root.id;
+    focusCanvas();
+    root.select();
+    if (center) {
+      switchView("blocks");
+      workspace.scroll(0, 0);
+    }
+    $("workspace-title").textContent = root.getFieldValue("NAME");
+  } else $("workspace-title").textContent = "All game objects";
+  updateInspector();
+  renderExplorer();
+}
+function renderExplorer() {
+  const query = $("search").value.toLowerCase();
+  $("object-list").replaceChildren();
+  const groups = [
+    [
+      "Counters",
+      "#6B9B82",
+      (base.Counters || []).map((name, index) => ({ name, counter: index })),
+    ],
+    ...Object.entries(rootTypes).map(([type, title]) => [
+      title === "Behavior"
+        ? "Behaviors"
+        : title === "Rollover"
+          ? "Rollovers"
+          : "Indicators",
+      { Indicator: "#9773CF", Rollover: "#D78B31", Behavior: "#4388CE" }[title],
+      workspace
+        .getTopBlocks(false)
+        .filter((root) => root.type === type)
+        .map((root) => ({ name: root.getFieldValue("NAME"), root })),
+    ]),
+  ];
+  for (const [name, color, entries] of groups) {
+    const section = document.createElement("section");
+    section.className = "object-group";
+    section.style.setProperty("--group-color", color);
+    const heading = document.createElement("div");
+    heading.className = "group-heading";
+    const marker = document.createElement("span");
+    marker.className = "group-marker";
+    const label = document.createElement("span");
+    label.textContent = name;
+    const count = document.createElement("span");
+    count.className = "count";
+    count.textContent = entries.length;
+    heading.append(marker, label, count);
+    section.append(heading);
+    for (const entry of entries.filter((item) =>
+      item.name.toLowerCase().includes(query),
+    )) {
+      const row = document.createElement("button");
+      row.className = `object-row ${selected?.id === entry.root?.id && entry.root ? "selected" : ""}`;
+      const symbol = document.createElement("span");
+      symbol.className = "object-symbol";
+      symbol.textContent = entry.root ? "◇" : "#";
+      const text = document.createElement("span");
+      text.className = "object-name";
+      text.textContent = entry.name;
+      row.title = entry.name;
+      row.append(symbol, text);
+      row.onclick = () =>
+        entry.root ? selectRoot(entry.root) : editCounter(entry.counter);
+      section.append(row);
+    }
+    $("object-list").append(section);
+  }
+}
+function editCounter(index) {
+  if (sourceDirty) {
+    toast("Apply the handler source first.");
+    return;
+  }
+  $("add-dialog").dataset.counterIndex = String(index);
+  $("add-dialog").querySelector("h2").textContent = "Edit counter";
+  $("object-kind").value = "Counter";
+  $("object-kind").disabled = true;
+  $("object-name").value = base.Counters[index];
+  $("add-error").textContent = "";
+  $("add-form").querySelector("[type=submit]").textContent = "Save counter";
+  $("delete-counter").hidden = false;
+  $("add-dialog").showModal();
+}
+function updateInspector() {
+  if (selected?.isDisposed()) selected = null;
+  $("inspector-empty").hidden = !!selected;
+  $("inspector-content").hidden = !selected;
+  if (!selected) return;
+  const name = selected.getFieldValue("NAME");
+  const indicator = selected.type === "pb_indicator";
+  $("selected-type").textContent = rootTypes[selected.type].toUpperCase();
+  $("selected-name").textContent = name;
+  $("handler-source").disabled = indicator;
+  $("handler-source").classList.remove("inspector-source-dirty");
+  $("apply-handler").hidden = indicator;
+  $("source-note").textContent = indicator
+    ? "Internal until a hardware or touchscreen binding maps this name."
+    : "Apply source edits to rebuild this handler’s blocks.";
+  try {
+    const generated = indicator ? "" : bodySource(selected);
+    const original = originals.get(selected.id);
+    $("handler-source").value =
+      original && original.generated === generated
+        ? original.source
+        : generated;
+  } catch (error) {
+    $("handler-source").value = "";
+    $("source-note").textContent = error.message;
+  }
+  const summary = $("selected-bindings");
+  summary.replaceChildren();
+  const hardware = (base.bindings?.hardware || []).filter(
+    (entry) => entry.name?.toLowerCase() === name.toLowerCase(),
+  );
+  const displays = (base.bindings?.display || []).filter(
+    (entry) => entry.object?.toLowerCase() === name.toLowerCase(),
+  );
+  for (const entry of hardware) {
+    const tag = document.createElement("span");
+    tag.textContent = `Port ${entry.port} · ${entry.kind}`;
+    summary.append(tag);
+  }
+  for (const entry of displays) {
+    const tag = document.createElement("span");
+    tag.textContent = `Screen · ${entry.element}`;
+    summary.append(tag);
+  }
+  if (!hardware.length && !displays.length)
+    summary.textContent =
+      selected.type === "pb_behavior"
+        ? "Called through Activate() or a configured callback."
+        : "No visual binding";
+}
+function focusCanvas() {
+  if (!workspace.getBlockById(focusedId)) {
+    focusedId =
+      workspace.getTopBlocks(false).find((root) => rootTypes[root.type])?.id ||
+      null;
+  }
+  for (const root of workspace.getTopBlocks(false)) {
+    const visible = !rootTypes[root.type] || root.id === focusedId;
+    const svg = root.getSvgRoot();
+    if (svg) svg.style.display = visible ? "" : "none";
+    for (const child of root.getDescendants(false))
+      child.setConnectionTracking(visible);
+  }
+  const root = workspace.getBlockById(focusedId);
+  if (root) $("workspace-title").textContent = root.getFieldValue("NAME");
+  else $("workspace-title").textContent = "Add an object to start";
+}
+function arrange() {
+  Blockly.Events.disable();
+  try {
+    for (const root of workspace.getTopBlocks(false)) {
+      const at = root.getRelativeToSurfaceXY();
+      root.moveBy(35 - at.x, 35 - at.y);
+    }
+  } finally {
+    Blockly.Events.enable();
+  }
+  focusCanvas();
+  workspace.scroll(0, 0);
+}
+function switchView(view) {
+  if (view === currentView && viewDirty) return;
+  if (viewDirty && view !== currentView) {
+    toast("Apply or discard the edits in this view first.");
+    return;
+  }
+  if (view !== "blocks" && sourceDirty) {
+    toast("Apply your handler source edits first.");
+    return;
+  }
+  try {
+    if (view === "simulator") simulatorView.enter();
+    if (view === "json")
+      $("json-source").value = JSON.stringify(collect(), null, 2);
+    if (view === "bindings")
+      $("bindings-source").value = JSON.stringify(base.bindings || {}, null, 2);
+  } catch (error) {
+    toast(error.message);
+    return;
+  }
+  if (view !== "simulator") simulatorView.leave();
+  currentView = view;
+  document
+    .querySelector(".shell")
+    .classList.toggle("simulating", view === "simulator");
+  $("canvas").hidden = view !== "blocks";
+  $("workspace-label").hidden = view !== "blocks";
+  $("json-view").hidden = view !== "json";
+  $("bindings-view").hidden = view !== "bindings";
+  $("simulator-view").hidden = view !== "simulator";
+  document.querySelector(".canvas-actions").hidden = view !== "blocks";
+  for (const tab of document.querySelectorAll("[data-view]"))
+    tab.classList.toggle("active", tab.dataset.view === view);
+  if (view === "blocks") Blockly.svgResize(workspace);
+}
+function updateReferences(oldName, newName, behavior = false) {
+  let from = oldName;
+  let to = newName;
+  if (behavior) {
+    if (!/^on-/i.test(from) || !/^on-/i.test(to)) return;
+    from = from.slice(3);
+    to = to.slice(3);
+  } else renameBindings(base, from, to);
+  for (const block of workspace.getAllBlocks(false)) {
+    if (block.getField("OBJECT")) {
+      if (block.getFieldValue("OBJECT")?.toLowerCase() === from.toLowerCase())
+        block.setFieldValue(to, "OBJECT");
+    }
+    if (
+      block.type === "pb_reference" &&
+      block.getFieldValue("VALUE")?.toLowerCase() === from.toLowerCase()
+    )
+      block.setFieldValue(to, "VALUE");
+  }
+  for (const action of base.bindings?.actions || []) {
+    if (action.activate?.toLowerCase() === from.toLowerCase())
+      action.activate = to;
+  }
+}
+workspace.addChangeListener((event) => {
+  if (busy) return;
+  if (event.type === Blockly.Events.SELECTED) {
+    const root =
+      rootOf(workspace.getBlockById(event.newElementId)) ||
+      workspace.getBlockById(focusedId);
+    if (root) {
+      focusedId = root.id;
+      focusCanvas();
+    }
+    if (!sourceDirty || selected?.id === root?.id) {
+      selected = root;
+      updateInspector();
+      renderExplorer();
+    }
+    return;
+  }
+  if (event.isUiEvent) return;
+  if (
+    event.type === Blockly.Events.BLOCK_CHANGE &&
+    event.element === "field" &&
+    event.name === "NAME"
+  ) {
+    const root = workspace.getBlockById(event.blockId);
+    updateReferences(
+      event.oldValue,
+      event.newValue,
+      root?.type === "pb_behavior",
+    );
+  }
+  hasChanges = true;
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(refresh, 180);
+});
+$("search").oninput = renderExplorer;
+$("game-name").oninput = () => {
+  hasChanges = true;
+  refresh();
+};
+$("handler-source").oninput = () => {
+  sourceDirty = true;
+  $("handler-source").classList.add("inspector-source-dirty");
+};
+$("json-source").oninput = () => {
+  viewDirty = true;
+};
+$("bindings-source").oninput = () => {
+  viewDirty = true;
+};
+$("apply-handler").onclick = () => {
+  if (!selected) return;
+  const source = $("handler-source").value.replace(/\r\n?/g, "\n");
+  Blockly.Events.setGroup(true);
+  try {
+    setBody(selected, source);
+    renderWorkspace(workspace);
+    originals.set(selected.id, { source, generated: bodySource(selected) });
+    sourceDirty = false;
+    hasChanges = true;
+    refresh();
+    updateInspector();
+    toast("Handler updated");
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    Blockly.Events.setGroup(false);
+  }
+};
+$("delete-object").onclick = async () => {
+  if (!selected) return;
+  const root = selected;
+  if (
+    !(await confirmReplace(
+      `Delete ${root.getFieldValue("NAME")}? Hardware bindings are retained so you can reassign them.`,
+    ))
+  )
+    return;
+  sourceDirty = false;
+  selected = null;
+  root.dispose(false);
+  refresh();
+  updateInspector();
+};
+$("validation-toggle").onclick = () => {
+  $("issues").hidden = !$("issues").hidden;
+};
+for (const tab of document.querySelectorAll("[data-view]"))
+  tab.onclick = () => switchView(tab.dataset.view);
+$("arrange").onclick = arrange;
+$("fit").onclick = () => {
+  workspace.setScale(0.85);
+  workspace.scroll(0, 0);
+};
+$("collapse").onclick = () => {
+  const roots = workspace.getTopBlocks(false);
+  const collapse = roots.some((block) => !block.isCollapsed());
+  roots.forEach((block) => block.setCollapsed(collapse));
+  arrange();
+  $("collapse").textContent = collapse ? "Expand" : "Collapse";
+};
+$("open-file").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  try {
+    const game = parseGameJson(await file.text());
+    if (
+      await confirmReplace(
+        "Replace the current workspace with this JSON file? Export first to keep a separate copy.",
+      )
+    ) {
+      replaceGame(game);
+      switchView("blocks");
+      toast(`Opened ${file.name}`);
+    }
+  } catch (error) {
+    toast(error.message);
+  }
+  $("file").value = "";
+};
+$("export").onclick = () => {
+  try {
+    if (viewDirty)
+      throw new Error("Apply edits in the current view before exporting.");
+    const game = checkedGame();
+    const blob = new Blob([JSON.stringify(game, null, 2) + "\n"], {
+      type: "application/json;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${
+      game.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "pinball"
+    }.game.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    hasChanges = false;
+    toast("Game JSON exported");
+  } catch (error) {
+    toast(error.message);
+    $("issues").hidden = false;
+  }
+};
+$("apply-json").onclick = () => {
+  try {
+    const game = parseGameJson($("json-source").value);
+    viewDirty = false;
+    replaceGame(game);
+    hasChanges = true;
+    switchView("blocks");
+    toast("JSON applied");
+  } catch (error) {
+    toast(error.message);
+  }
+};
+$("apply-bindings").onclick = () => {
+  try {
+    const game = collect();
+    delete game.bindings;
+    const parsed = parseGameJson(
+      JSON.stringify(game).slice(0, -1) +
+        ',"bindings":' +
+        $("bindings-source").value +
+        "}",
+    );
+    const bindings = parsed.bindings;
+    game.bindings = bindings;
+    const errors = validateGame(game).filter(
+      (issue) => issue.severity === "error",
+    );
+    if (errors.length)
+      throw new Error(errors.map((issue) => issue.message).join("\n"));
+    base.bindings = bindings;
+    viewDirty = false;
+    hasChanges = true;
+    refresh();
+    toast("Bindings updated");
+  } catch (error) {
+    toast(error.message);
+  }
+};
+$("add-object").onclick = () => {
+  delete $("add-dialog").dataset.counterIndex;
+  $("delete-counter").hidden = true;
+  $("add-dialog").querySelector("h2").textContent = "Add game object";
+  $("object-kind").disabled = false;
+  $("object-name").value = "";
+  $("add-error").textContent = "";
+  $("add-form").querySelector("[type=submit]").textContent = "Add object";
+  $("add-dialog").showModal();
+};
+$("discard-json").onclick = () => {
+  viewDirty = false;
+  switchView("json");
+};
+$("discard-bindings").onclick = () => {
+  viewDirty = false;
+  switchView("bindings");
+};
+$("delete-counter").onclick = () => {
+  const index = Number($("add-dialog").dataset.counterIndex);
+  base.Counters.splice(index, 1);
+  $("add-dialog").close();
+  hasChanges = true;
+  refresh();
+  toast("Counter removed. Check remaining references and bindings.");
+};
+$("close-dialog").onclick = () => $("add-dialog").close();
+$("add-form").onsubmit = (event) => {
+  event.preventDefault();
+  const kind = $("object-kind").value;
+  const name = $("object-name").value.trim();
+  const editing = $("add-dialog").dataset.counterIndex;
+  const game = collect();
+  if (kind === "Behavior" ? !name : !validIdentifier(name)) {
+    $("add-error").textContent =
+      "Use a letter or underscore first, then letters, digits or underscores. Reserved words are excluded.";
+    return;
+  }
+  const names =
+    kind === "Behavior"
+      ? Object.keys(game.Behaviors || {})
+      : [
+          ...(game.Counters || []).filter(
+            (_, index) => String(index) !== editing,
+          ),
+          ...(game.Indicators || []),
+          ...Object.keys(game.Rollovers || {}),
+        ];
+  if (names.some((value) => value.toLowerCase() === name.toLowerCase())) {
+    $("add-error").textContent = "That name already exists (ignoring case).";
+    return;
+  }
+  if (kind === "Counter") {
+    base.Counters ||= [];
+    if (editing !== undefined) {
+      const old = base.Counters[Number(editing)];
+      base.Counters[Number(editing)] = name;
+      updateReferences(old, name);
+    } else base.Counters.push(name);
+  } else {
+    const type = Object.keys(rootTypes).find((key) => rootTypes[key] === kind);
+    const root = workspace.newBlock(type);
+    root.setFieldValue(name, "NAME");
+    root.initSvg();
+    root.render();
+    const metrics = workspace.getMetrics();
+    root.moveBy(
+      (metrics.viewLeft + 120) / workspace.scale,
+      (metrics.viewTop + 70) / workspace.scale,
+    );
+    selectRoot(root);
+  }
+  $("add-dialog").close();
+  hasChanges = true;
+  refresh();
+};
+$("new-game").onclick = async () => {
+  if (
+    await confirmReplace(
+      "Start a new game? Export first to keep your current game.",
+    )
+  ) {
+    replaceGame(emptyGame());
+    switchView("blocks");
+    hasChanges = true;
+  }
+};
+async function sampleGame() {
+  const response = await fetch("/red-baron.game.json");
+  if (!response.ok)
+    throw new Error("Could not load the bundled Red Baron example.");
+  return parseGameJson(await response.text());
+}
+$("sample").onclick = async () => {
+  try {
+    const game = await sampleGame();
+    if (
+      await confirmReplace(
+        "Replace this workspace with the bundled Red Baron game?",
+      )
+    ) {
+      replaceGame(game);
+      switchView("blocks");
+      toast("Red Baron loaded");
+    }
+  } catch (error) {
+    toast(error.message);
+  }
+};
+document.addEventListener("keydown", (event) => {
+  if (!(event.ctrlKey || event.metaKey)) return;
+  if (event.key.toLowerCase() === "s") {
+    event.preventDefault();
+    $("export").click();
+  }
+  if (event.key.toLowerCase() === "o") {
+    event.preventDefault();
+    $("open-file").click();
+  }
+});
+window.addEventListener("beforeunload", (event) => {
+  if (sourceDirty || viewDirty) {
+    event.preventDefault();
+    event.returnValue = "";
+  }
+});
+new ResizeObserver(() => Blockly.svgResize(workspace)).observe($("canvas"));
+async function initialize() {
+  try {
+    const draft = localStorage.getItem(storageKey);
+    replaceGame(draft ? parseGameJson(draft) : await sampleGame());
+  } catch (error) {
+    replaceGame(emptyGame());
+    toast(error.message);
+  }
+}
+initialize();
+
+// Read-only inspection hooks for local UI verification.
+window.pinballStudio = { workspace, getGame: collect };

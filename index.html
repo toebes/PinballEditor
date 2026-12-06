@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#19252d" />
+    <title>Pinball Studio</title>
+  </head>
+  <body>
+    <header class="header">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">P</span>
+        <div><strong>Pinball Studio</strong><span>GAME EDITOR</span></div>
+      </div>
+      <div class="game-heading">
+        <input id="game-name" aria-label="Game name" value="Red Baron" /><span
+          id="draft-state"
+          >Local project</span
+        >
+      </div>
+      <div class="file-actions">
+        <button id="new-game">New game</button
+        ><button id="open-file">Open JSON</button
+        ><button id="export" class="primary">
+          Export JSON <span aria-hidden="true">↧</span>
+        </button>
+      </div>
+      <input id="file" type="file" accept=".json,application/json" hidden />
+    </header>
+    <main class="shell">
+      <aside class="explorer">
+        <div class="panel-heading">
+          <h1>Game objects</h1>
+          <button
+            id="add-object"
+            class="icon-button"
+            aria-label="Add game object"
+          >
+            +
+          </button>
+        </div>
+        <label class="search"
+          ><span aria-hidden="true">⌕</span
+          ><input
+            id="search"
+            placeholder="Find an object"
+            aria-label="Find an object"
+        /></label>
+        <div id="object-list" class="object-list"></div>
+        <div class="explorer-footer">
+          <button id="sample">Load Red Baron</button
+          ><span>Edits stay in this browser.</span>
+        </div>
+      </aside>
+      <section class="editor">
+        <nav class="editor-toolbar" aria-label="Editor views">
+          <div class="tabs">
+            <button class="tab active" data-view="blocks">Blocks</button
+            ><button class="tab" data-view="json">Game JSON</button
+            ><button class="tab" data-view="bindings">Bindings</button
+            ><button class="tab" data-view="simulator">Simulator</button>
+          </div>
+          <div class="canvas-actions">
+            <button id="arrange">Reset view</button
+            ><button id="collapse">Collapse</button
+            ><button id="fit">Fit</button>
+          </div>
+        </nav>
+        <div class="workspace-label" id="workspace-label">
+          <span class="small-square"></span
+          ><span id="workspace-title">All game objects</span
+          ><span class="workspace-hint"
+            >Choose an object on the left to edit its rules</span
+          >
+        </div>
+        <div id="canvas" class="workspace"></div>
+        <section id="json-view" class="text-view" hidden>
+          <label for="json-source">Game definition</label
+          ><textarea id="json-source" spellcheck="false"></textarea>
+          <div class="text-actions">
+            <span>Includes hardware mappings and additional fields.</span
+            ><button id="discard-json">Discard edits</button
+            ><button id="apply-json" class="primary">Apply JSON</button>
+          </div>
+        </section>
+        <section id="bindings-view" class="text-view" hidden>
+          <label for="bindings-source">Hardware & touchscreen bindings</label
+          ><textarea id="bindings-source" spellcheck="false"></textarea>
+          <div class="text-actions">
+            <span>Global ports start at 0. Shared names are supported.</span
+            ><button id="discard-bindings">Discard edits</button
+            ><button id="apply-bindings" class="primary">Apply bindings</button>
+          </div>
+        </section>
+        <section
+          id="simulator-view"
+          class="simulator-view"
+          aria-label="Game simulator"
+          hidden
+        ></section>
+        <footer class="status-bar">
+          <button id="validation-toggle">
+            <span id="status-dot" class="status-dot"></span
+            ><span id="validation-summary">Ready</span></button
+          ><span id="object-count"></span><span>FORMAT 1 · UTF-8 JSON</span>
+        </footer>
+        <div id="issues" class="issues" hidden></div>
+      </section>
+      <aside class="inspector">
+        <div class="panel-heading">
+          <h2>Inspector</h2>
+          <span class="keycap">SOURCE</span>
+        </div>
+        <div id="inspector-empty" class="empty-inspector">
+          <div class="empty-shape" aria-hidden="true">{ }</div>
+          <h3>Select a block</h3>
+          <p>Inspect its program and connected hardware.</p>
+        </div>
+        <div id="inspector-content" hidden>
+          <div id="selected-type" class="type-label">BEHAVIOR</div>
+          <h3 id="selected-name"></h3>
+          <div id="selected-bindings" class="binding-summary"></div>
+          <label for="handler-source">Handler program</label
+          ><textarea
+            id="handler-source"
+            spellcheck="false"
+            placeholder="An empty handler is valid."
+          ></textarea>
+          <button id="apply-handler" class="apply-handler">
+            Apply source to blocks
+          </button>
+          <p id="source-note" class="muted">
+            Changes here apply when you press the button.
+          </p>
+          <button id="delete-object" class="danger-quiet">Delete object</button>
+        </div>
+        <div class="reference">
+          <h3>Quick reference</h3>
+          <code>ScoreCounter.Add(1000);</code
+          ><code>ExtraBallWhenLit.Show("On");</code><code>ACE.Activate();</code>
+          <p>Names and methods ignore case.</p>
+        </div>
+      </aside>
+    </main>
+    <dialog id="add-dialog">
+      <form id="add-form">
+        <div class="dialog-heading">
+          <h2>Add game object</h2>
+          <button
+            type="button"
+            id="close-dialog"
+            class="icon-button"
+            aria-label="Close dialog"
+          >
+            ×
+          </button>
+        </div>
+        <label for="object-kind">Type</label
+        ><select id="object-kind">
+          <option>Indicator</option>
+          <option>Rollover</option>
+          <option>Behavior</option>
+          <option>Counter</option></select
+        ><label for="object-name">Name</label
+        ><input
+          id="object-name"
+          required
+          autocomplete="off"
+          placeholder="ExtraBallWhenLit"
+        />
+        <p id="add-error" class="error-text" role="alert"></p>
+        <button type="button" id="delete-counter" class="danger-quiet" hidden>
+          Delete counter</button
+        ><button type="submit" class="primary">Add object</button>
+      </form>
+    </dialog>
+    <dialog id="confirm-dialog">
+      <h2 id="confirm-title">Replace this game?</h2>
+      <p id="confirm-message"></p>
+      <div class="confirm-actions">
+        <button id="confirm-cancel">Cancel</button
+        ><button id="confirm-yes" class="primary">Continue</button>
+      </div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
