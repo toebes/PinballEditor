@@ -1,6 +1,6 @@
 # Pinball Studio
 
-A separate browser-based Blockly editor for Pinball Driver game definitions. The firmware project lives in the neighboring `PinballDriver` directory.
+A separate browser-based Blockly editor for Pinball Driver game definitions. The firmware is maintained separately in [Pinball Driver](https://github.com/toebes/pinball-driver).
 
 ## Game specification
 
@@ -12,8 +12,11 @@ Explicit behavior calls use `.Run()`, such as `ACE.Run()`. Imports and existing 
 
 Use Node.js 20.19+ or 22.12+.
 
-```powershell
-cd C:\Users\John\Documents\ChatGPT\PY32\PinballEditor
+Clone the repository into a folder of your choice, then run:
+
+```sh
+git clone https://github.com/toebes/PinballEditor.git
+cd PinballEditor
 npm install
 npm run dev
 ```
