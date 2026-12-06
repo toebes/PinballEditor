@@ -1,6 +1,6 @@
 import { Simulator } from "./simulator.js";
 
-export function createSimulatorView(container, getGame) {
+export function createSimulatorView(container, getGame, onEdit) {
   let runtime = null;
   let signature = "";
   let visible = false;
@@ -29,6 +29,12 @@ export function createSimulatorView(container, getGame) {
   const actionBar = element("div", undefined, "sim-actions");
   const status = element("p", undefined, "sim-status");
   status.setAttribute("role", "status");
+  const changed = element(
+    "p",
+    "Game rules changed. Reset simulation to run the edited version.",
+    "sim-changed",
+  );
+  changed.hidden = true;
   const counterGrid = element("div", undefined, "sim-counters");
   const lightGrid = element("div", undefined, "sim-lights");
   const logs = element("ol", undefined, "sim-log");
@@ -38,6 +44,7 @@ export function createSimulatorView(container, getGame) {
     header,
     actionBar,
     status,
+    changed,
     element("h3", "Counters"),
     counterGrid,
     element("h3", "Rollovers & indicators"),
@@ -105,11 +112,19 @@ export function createSimulatorView(container, getGame) {
       );
     parent.append(row);
   }
+  function editButton(name, kind) {
+    const button = element("button", "Edit blocks", "sim-edit-blocks");
+    button.type = "button";
+    button.setAttribute("aria-label", "Edit blocks for " + name);
+    button.onclick = () => onEdit(name, kind);
+    return button;
+  }
   function load(game) {
     runtime = null;
     const next = new Simulator(game);
     runtime = next;
     signature = JSON.stringify(game);
+    changed.hidden = true;
     counterGrid.replaceChildren();
     lightGrid.replaceChildren();
     actionBar.replaceChildren();
@@ -152,7 +167,9 @@ export function createSimulatorView(container, getGame) {
         },
       ]);
       actions.push({ button, binding });
-      actionBar.append(button);
+      const card = element("div", undefined, "sim-action-card");
+      card.append(button, editButton(binding.activate, "Behavior"));
+      actionBar.append(card);
     };
     for (const binding of game.bindings?.actions || []) addAction(binding);
     if (
@@ -200,9 +217,7 @@ export function createSimulatorView(container, getGame) {
         element("strong", name),
         element(
           "span",
-          rollover
-            ? "Rollover · click to trigger"
-            : "Indicator",
+          rollover ? "Rollover · click to trigger" : "Indicator",
           "sim-light-kind",
         ),
         state,
@@ -213,7 +228,12 @@ export function createSimulatorView(container, getGame) {
           runtime.click(name);
           update();
         };
-      lightGrid.append(button);
+      const card = element("div", undefined, "sim-light-card");
+      card.append(
+        button,
+        editButton(name, rollover ? "Rollover" : "Indicator"),
+      );
+      lightGrid.append(card);
       indicators.set(name, { button, lamps, state, rollover });
     }
     update();
@@ -245,6 +265,9 @@ export function createSimulatorView(container, getGame) {
       visible = true;
       previousTime = performance.now();
       update();
+    },
+    checkDefinition(game) {
+      changed.hidden = !runtime || signature === JSON.stringify(game);
     },
     leave() {
       visible = false;

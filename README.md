@@ -41,4 +41,8 @@ All counters appear as read-only number fields. Circle colors follow each hardwa
 
 The interpreter supports the current Red Baron methods, case-insensitive names, nested conditions, explicit activation, random values, replay matching, and timed bonus payout. A new rollover finishes the outstanding bonus and resumes its handler before dispatching the new arrival. Unknown methods and invalid programs stop with a visible error; game source is never evaluated as JavaScript. Nested timed payouts inside replay callbacks are currently rejected.
 
-**Reset simulation** reloads the current definition and reruns PowerOn. Returning from editing reloads the simulator if the definition changed; otherwise it retains the simulated state. Timers pause outside this tab or while the browser page is hidden. Simulated values are never written into exported JSON or the saved definition. No hardware connection is used.
+**Split view** keeps the selected Blockly rules beside the running simulator. Edit blocks links and the object list select rules without pausing simulation. On smaller screens the panes stack vertically. Changes to rules do not alter the running simulation; a reminder asks you to Reset simulation to load your edits.
+
+**Edit blocks** beneath a rollover, indicator or touchscreen action opens its corresponding Blockly component without triggering the simulated action. Returning to an unchanged definition keeps the simulation state.
+
+**Reset simulation** reloads the current definition and reruns PowerOn. Returning from editing reloads the simulator if the definition changed; otherwise it retains the simulated state. Timers run in Simulator and Split view, and pause in other views or while the browser page is hidden. Simulated values are never written into exported JSON or the saved definition. No hardware connection is used.

@@ -987,3 +987,92 @@ dialog form > .primary {
   background: white;
   border-color: var(--line);
 }
+
+.sim-light-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sim-light-card .sim-light {
+  width: 100%;
+  flex: 1;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.sim-edit-blocks {
+  font-size: 11px;
+  color: var(--blue);
+  padding: 7px 10px;
+}
+.sim-light-card .sim-edit-blocks {
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.sim-action-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.editor-content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.blocks-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.split-view .editor-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.split-view .blocks-pane {
+  border-right: 1px solid var(--line);
+}
+.split-view .simulator-view {
+  padding: 16px;
+  min-width: 0;
+}
+.split-view .sim-heading {
+  flex-direction: column;
+  gap: 4px;
+}
+.split-view .workspace-hint {
+  display: none;
+}
+.split-view .canvas-actions {
+  gap: 0;
+}
+.split-view .editor-toolbar {
+  padding: 0 10px;
+}
+.split-view .sim-lights {
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+}
+.sim-changed {
+  background: #fff1cf;
+  color: #77571a;
+  padding: 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+@media (max-width: 950px) {
+  .split-view .editor-content {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(230px, 1fr) minmax(230px, 1fr);
+  }
+  .split-view .blocks-pane {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .split-view .canvas-actions {
+    display: none;
+  }
+}

@@ -58,7 +58,8 @@
             <button class="tab active" data-view="blocks">Blocks</button
             ><button class="tab" data-view="json">Game JSON</button
             ><button class="tab" data-view="bindings">Bindings</button
-            ><button class="tab" data-view="simulator">Simulator</button>
+            ><button class="tab" data-view="simulator">Simulator</button
+            ><button class="tab" data-view="split">Split view</button>
           </div>
           <div class="canvas-actions">
             <button id="arrange">Reset view</button
@@ -66,38 +67,44 @@
             ><button id="fit">Fit</button>
           </div>
         </nav>
-        <div class="workspace-label" id="workspace-label">
-          <span class="small-square"></span
-          ><span id="workspace-title">All game objects</span
-          ><span class="workspace-hint"
-            >Choose an object on the left to edit its rules</span
-          >
+        <div class="editor-content">
+          <section class="blocks-pane">
+            <div class="workspace-label" id="workspace-label">
+              <span class="small-square"></span
+              ><span id="workspace-title">All game objects</span
+              ><span class="workspace-hint"
+                >Choose an object on the left to edit its rules</span
+              >
+            </div>
+            <div id="canvas" class="workspace"></div>
+          </section>
+          <section id="json-view" class="text-view" hidden>
+            <label for="json-source">Game definition</label
+            ><textarea id="json-source" spellcheck="false"></textarea>
+            <div class="text-actions">
+              <span>Includes hardware mappings and additional fields.</span
+              ><button id="discard-json">Discard edits</button
+              ><button id="apply-json" class="primary">Apply JSON</button>
+            </div>
+          </section>
+          <section id="bindings-view" class="text-view" hidden>
+            <label for="bindings-source">Hardware & touchscreen bindings</label
+            ><textarea id="bindings-source" spellcheck="false"></textarea>
+            <div class="text-actions">
+              <span>Global ports start at 0. Shared names are supported.</span
+              ><button id="discard-bindings">Discard edits</button
+              ><button id="apply-bindings" class="primary">
+                Apply bindings
+              </button>
+            </div>
+          </section>
+          <section
+            id="simulator-view"
+            class="simulator-view"
+            aria-label="Game simulator"
+            hidden
+          ></section>
         </div>
-        <div id="canvas" class="workspace"></div>
-        <section id="json-view" class="text-view" hidden>
-          <label for="json-source">Game definition</label
-          ><textarea id="json-source" spellcheck="false"></textarea>
-          <div class="text-actions">
-            <span>Includes hardware mappings and additional fields.</span
-            ><button id="discard-json">Discard edits</button
-            ><button id="apply-json" class="primary">Apply JSON</button>
-          </div>
-        </section>
-        <section id="bindings-view" class="text-view" hidden>
-          <label for="bindings-source">Hardware & touchscreen bindings</label
-          ><textarea id="bindings-source" spellcheck="false"></textarea>
-          <div class="text-actions">
-            <span>Global ports start at 0. Shared names are supported.</span
-            ><button id="discard-bindings">Discard edits</button
-            ><button id="apply-bindings" class="primary">Apply bindings</button>
-          </div>
-        </section>
-        <section
-          id="simulator-view"
-          class="simulator-view"
-          aria-label="Game simulator"
-          hidden
-        ></section>
         <footer class="status-bar">
           <button id="validation-toggle">
             <span id="status-dot" class="status-dot"></span

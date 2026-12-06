@@ -58,7 +58,25 @@ const workspace = Blockly.inject("canvas", {
   }),
 });
 
-const simulatorView = createSimulatorView($("simulator-view"), checkedGame);
+const simulatorView = createSimulatorView(
+  $("simulator-view"),
+  checkedGame,
+  (name, kind) => {
+    const wanted = kind === "Behavior" ? "on-" + name : name;
+    const root = workspace
+      .getTopBlocks(false)
+      .find(
+        (block) =>
+          rootTypes[block.type] === kind &&
+          block.getFieldValue("NAME").toLowerCase() === wanted.toLowerCase(),
+      );
+    if (!root) {
+      toast("No Blockly component found for " + name);
+      return;
+    }
+    selectRoot(root);
+  },
+);
 
 function toast(message) {
   $("toast").textContent = message;
@@ -131,6 +149,7 @@ function refresh() {
   try {
     game = collect();
     workspace.pinballGame = game;
+    simulatorView.checkDefinition(game);
     const issues = validateGame(game);
     showIssues(issues);
     if (!issues.some((issue) => issue.severity === "error")) {
@@ -196,7 +215,7 @@ function selectRoot(root, center = true) {
     focusCanvas();
     root.select();
     if (center) {
-      switchView("blocks");
+      if (currentView !== "split") switchView("blocks");
       workspace.scroll(0, 0);
     }
     $("workspace-title").textContent = root.getFieldValue("NAME");
@@ -367,7 +386,7 @@ function switchView(view) {
     return;
   }
   try {
-    if (view === "simulator") simulatorView.enter();
+    if (view === "simulator" || view === "split") simulatorView.enter();
     if (view === "json")
       $("json-source").value = JSON.stringify(collect(), null, 2);
     if (view === "bindings")
@@ -376,20 +395,26 @@ function switchView(view) {
     toast(error.message);
     return;
   }
-  if (view !== "simulator") simulatorView.leave();
+  if (view !== "simulator" && view !== "split") simulatorView.leave();
   currentView = view;
   document
     .querySelector(".shell")
-    .classList.toggle("simulating", view === "simulator");
-  $("canvas").hidden = view !== "blocks";
-  $("workspace-label").hidden = view !== "blocks";
+    .classList.toggle("simulating", view === "simulator" || view === "split");
+  document
+    .querySelector(".shell")
+    .classList.toggle("split-view", view === "split");
+  document.querySelector(".blocks-pane").hidden =
+    view !== "blocks" && view !== "split";
+  $("canvas").hidden = view !== "blocks" && view !== "split";
+  $("workspace-label").hidden = view !== "blocks" && view !== "split";
   $("json-view").hidden = view !== "json";
   $("bindings-view").hidden = view !== "bindings";
-  $("simulator-view").hidden = view !== "simulator";
-  document.querySelector(".canvas-actions").hidden = view !== "blocks";
+  $("simulator-view").hidden = view !== "simulator" && view !== "split";
+  document.querySelector(".canvas-actions").hidden =
+    view !== "blocks" && view !== "split";
   for (const tab of document.querySelectorAll("[data-view]"))
     tab.classList.toggle("active", tab.dataset.view === view);
-  if (view === "blocks") Blockly.svgResize(workspace);
+  if (view === "blocks" || view === "split") Blockly.svgResize(workspace);
 }
 function updateReferences(oldName, newName, behavior = false) {
   let from = oldName;
