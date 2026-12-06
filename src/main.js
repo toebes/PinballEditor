@@ -1,3 +1,4 @@
+import { normalizeBehaviorCalls } from "./language.js";
 import { createSimulatorView } from "./simulator-view.js";
 import "./style.css";
 import {
@@ -342,7 +343,7 @@ function updateInspector() {
   if (!hardware.length && !displays.length)
     summary.textContent =
       selected.type === "pb_behavior"
-        ? "Called through Activate() or a configured callback."
+        ? "Called through Run() or a configured callback."
         : "No visual binding";
 }
 function focusCanvas() {
@@ -491,7 +492,9 @@ $("bindings-source").oninput = () => {
 };
 $("apply-handler").onclick = () => {
   if (!selected) return;
-  const source = $("handler-source").value.replace(/\r\n?/g, "\n");
+  const source = normalizeBehaviorCalls(
+    $("handler-source").value.replace(/\r\n?/g, "\n"),
+  );
   Blockly.Events.setGroup(true);
   try {
     setBody(selected, source);

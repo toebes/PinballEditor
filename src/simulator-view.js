@@ -157,7 +157,7 @@ export function createSimulatorView(container, getGame, onEdit) {
       if (keyName(binding.activate) === "gamestart")
         button.className = "primary";
       button.onclick = () => {
-        runtime.activate(binding.activate);
+        runtime.run(binding.activate);
         update();
       };
       addLocations(button, [

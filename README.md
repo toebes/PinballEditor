@@ -2,6 +2,12 @@
 
 A separate browser-based Blockly editor for Pinball Driver game definitions. The firmware project lives in the neighboring `PinballDriver` directory.
 
+## Game specification
+
+Read the [game definition and language rules](docs/game-definition.md) on GitHub, or download the [Word edition](docs/Red%20Baron%20Game%20Play.docx). The [proposed JSON schema](docs/pinball-game.schema.json) describes the saved format.
+
+Explicit behavior calls use `.Run()`, such as `ACE.Run()`. Imports and existing browser drafts upgrade older `.Activate()` calls while preserving quoted strings. Physical activation events and the saved `bindings.actions[].activate` field are unchanged.
+
 ## Run locally
 
 Use Node.js 20.19+ or 22.12+.
@@ -19,7 +25,7 @@ Open the local URL printed by Vite. Use `npm run build` for a static production 
 - Open JSON to import a game, or load the bundled Red Baron definition.
 - Indicators, Rollovers and Behaviors are top-level blocks. Counters are editable declarations in the left panel.
 - Choose an object on the left to view just its rules. Add readable actions from Scoring, Lights, Behaviors, Conditions, Values, and Replay. Object dropdowns select from the game declarations.
-- Common blocks read like "Add 1000 to ScoreCounter", "Turn ARollover On", and "Activate ACE". Generic method/function calls remain under Advanced for extensions.
+- Common blocks read like "Add 1000 to ScoreCounter", "Turn ARollover On", and "Run ACE". Generic method/function calls remain under Advanced for extensions.
 - Select an object to edit its handler source in the inspector, then apply it to rebuild the blocks.
 - Game JSON edits the entire definition. Bindings edits the hardware and touchscreen mappings.
 - Export JSON downloads UTF-8 game JSON with normal string escaping. The original source of unmodified handlers and additional JSON fields are preserved.

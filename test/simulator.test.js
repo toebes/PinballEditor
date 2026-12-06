@@ -16,7 +16,7 @@ test("Red Baron starts inactive, gates arrivals and starts via touchscreen actio
   assert.equal(sim.get("ScoreCounter"), 0);
   sim.click("ARollover");
   assert.equal(sim.get("ScoreCounter"), 0);
-  sim.activate("GameStart");
+  sim.run("GameStart");
   assert.equal(sim.get("GameActive"), true);
   assert.equal(sim.get("BallCounter"), 1);
   sim.click("ARollover");
@@ -35,7 +35,7 @@ test("Red Baron starts inactive, gates arrivals and starts via touchscreen actio
 });
 test("mapped appearance colors and logical states update without triggering behavior", () => {
   const sim = create();
-  sim.activate("GameStart");
+  sim.run("GameStart");
   assert.equal(sim.colors("Ramp500Rollover")[0].color, "Lime");
   sim.click("Ramp500Rollover");
   assert.equal(sim.colors("Ramp500Rollover")[0].color, "Blue");
@@ -48,7 +48,7 @@ test("mapped appearance colors and logical states update without triggering beha
 });
 test("timed bonus blocks drain continuation and new arrival finishes it before event dispatch", () => {
   const sim = create();
-  sim.activate("GameStart");
+  sim.run("GameStart");
   sim.click("TopLaneLeftAdvRollover");
   sim.click("TopLaneLeftAdvRollover");
   sim.click("BallDrain");
@@ -97,7 +97,7 @@ test("case insensitive dispatch, internal colors, missing behavior no-op, no aut
     Counters: ["Points"],
     Indicators: ["Lamp"],
     Rollovers: {
-      Hit: 'points.aDd(3); lamp.sHoW("Missing"); Absent.Activate();',
+      Hit: 'points.aDd(3); lamp.sHoW("Missing"); Absent.Run();',
     },
     Behaviors: { "on-Points": "Points.Add(100);" },
   });
@@ -108,11 +108,11 @@ test("case insensitive dispatch, internal colors, missing behavior no-op, no aut
   assert.equal(sim.error, "");
 });
 test("bad conditions, unknown methods and recursion stop with a visible error", () => {
-  for (const code of ["if 1 {}", "Lamp.Unknown();", "Loop.Activate();"]) {
+  for (const code of ["if 1 {}", "Lamp.Unknown();", "Loop.Run();"]) {
     const sim = new Simulator({
       Indicators: ["Lamp"],
       Rollovers: { Hit: code },
-      Behaviors: { "on-Loop": "Loop.Activate();" },
+      Behaviors: { "on-Loop": "Loop.Run();" },
     });
     sim.click("Hit");
     assert.ok(sim.error);
@@ -128,7 +128,7 @@ test("simulation never changes exported game definition and shared ports keep ow
   });
   const before = JSON.stringify(g);
   const sim = new Simulator(g);
-  sim.activate("GameStart");
+  sim.run("GameStart");
   sim.click("ARollover");
   assert.deepEqual(
     sim.colors("ARollover").map((x) => x.color),
@@ -139,7 +139,7 @@ test("simulation never changes exported game definition and shared ports keep ow
 
 test("BallDrain clears ball lights and restores ramp scoring, retaining ShootAgain", () => {
   const sim = create();
-  sim.activate("GameStart");
+  sim.run("GameStart");
   sim.click("Ramp500Rollover");
   sim.click("Ramp500Rollover");
   sim.click("ARollover");
@@ -171,4 +171,17 @@ test("BallDrain clears ball lights and restores ramp scoring, retaining ShootAga
   assert.equal(sim.get("ERollover"), false);
   assert.equal(sim.get("BallCounter"), 2);
   assert.equal(sim.error, "");
+});
+
+test("Run dispatch is case insensitive and old handler calls remain importable", () => {
+  const sim = new Simulator({
+    Counters: ["Points"],
+    Rollovers: { Hit: "Award.rUn(); Award.Activate();" },
+    Behaviors: { "on-Award": "Points.Add(2);" },
+  });
+  sim.click("Hit");
+  assert.equal(sim.get("Points"), 4);
+  assert.equal(sim.error, "");
+  sim.run("aWARD");
+  assert.equal(sim.get("Points"), 6);
 });

@@ -167,3 +167,37 @@ test("friendly blocks retain references and edits across workspace serialization
     restored.dispose();
   }
 });
+
+test("Run migration upgrades legacy calls but preserves quoted strings and bindings", () => {
+  const old = {
+    name: "Legacy",
+    formatVersion: 1,
+    Counters: ["Points"],
+    Indicators: ["Lamp"],
+    Rollovers: { Hit: 'Award.aCtIvAtE ( ); Lamp.Show("Award.Activate()");' },
+    Behaviors: { "on-Award": "Points.Add(5);" },
+    bindings: { actions: [{ element: "start", activate: "Award" }] },
+    notes: "Award.Activate() is historical text",
+  };
+  const upgraded = parseGameJson(JSON.stringify(old));
+  assert.equal(
+    upgraded.Rollovers.Hit,
+    'Award.Run ( ); Lamp.Show("Award.Activate()");',
+  );
+  assert.equal(upgraded.bindings.actions[0].activate, "Award");
+  assert.equal(upgraded.notes, old.notes);
+  const workspace = new Blockly.Workspace();
+  try {
+    const originals = loadGame(workspace, old);
+    const root = workspace.getBlocksByType("pb_rollover")[0];
+    assert.equal(root.getInputTargetBlock("BODY").type, "pb_friendly_run");
+    assert.equal(
+      exportGame(workspace, old, originals).Rollovers.Hit,
+      upgraded.Rollovers.Hit,
+    );
+    setBody(root, "Award.Run();");
+    assert.equal(bodySource(root), "Award.Run();");
+  } finally {
+    workspace.dispose();
+  }
+});

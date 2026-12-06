@@ -1,5 +1,9 @@
 import * as Blockly from "blockly";
-import { parseProgram, printProgram } from "./language.js";
+import {
+  parseProgram,
+  printProgram,
+  normalizeBehaviorCalls,
+} from "./language.js";
 
 export { Blockly };
 const colors = {
@@ -123,10 +127,10 @@ const friendlyCalls = [
     parts: ["Show", 0, "on", "object"],
   },
   {
-    id: "activate",
-    method: "Activate",
+    id: "run",
+    method: "Run",
     kind: "behavior",
-    parts: ["Activate", "object"],
+    parts: ["Run", "object"],
   },
   {
     id: "equals",
@@ -159,7 +163,7 @@ const friendlyCalls = [
     id: "match",
     method: "setMatch",
     kind: "counter",
-    parts: ["When", "object", "matches, activate", 0],
+    parts: ["When", "object", "matches, run", 0],
   },
   {
     id: "minmatch",
@@ -400,7 +404,7 @@ export const toolbox = {
       kind: "category",
       name: "Behaviors",
       colour: "#4388CE",
-      contents: [friendlyTool("activate")],
+      contents: [friendlyTool("run")],
     },
     {
       kind: "category",
@@ -531,6 +535,7 @@ function stack(workspace, nodes) {
 }
 
 export function setBody(root, source) {
+  source = normalizeBehaviorCalls(source);
   const old = root.getInputTargetBlock("BODY");
   if (old) old.dispose(false);
   const workspace = root.workspace;
@@ -572,7 +577,11 @@ function readCall(block) {
   return {
     type: "call",
     object: (block.getFieldValue("OBJECT") || "").trim(),
-    name: block.callSpec?.method || block.getFieldValue("METHOD").trim(),
+    name:
+      block.callSpec?.method ||
+      (/^activate$/i.test(block.getFieldValue("METHOD").trim())
+        ? "Run"
+        : block.getFieldValue("METHOD").trim()),
     args: Array.from({ length: block.argumentCount }, (_, i) =>
       readExpression(block.getInputTargetBlock(`ARG${i}`)),
     ),
@@ -628,6 +637,7 @@ export function loadGame(workspace, game) {
     ]),
   ];
   entries.forEach(([type, name, source], index) => {
+    source = normalizeBehaviorCalls(source);
     const root = newBlock(workspace, type);
     root.setFieldValue(name, "NAME");
     if (type !== "pb_indicator") setBody(root, source);

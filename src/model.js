@@ -1,4 +1,4 @@
-import { parseProgram } from "./language.js";
+import { parseProgram, normalizeBehaviorCalls } from "./language.js";
 
 const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export function validIdentifier(name) {
@@ -58,6 +58,13 @@ export function parseGameJson(source) {
   const game = value();
   if (cursor !== tokens.length)
     throw new Error("Unexpected content after JSON");
+  for (const collection of [game?.Rollovers, game?.Behaviors]) {
+    if (!isObject(collection)) continue;
+    for (const [name, body] of Object.entries(collection)) {
+      if (typeof body === "string")
+        collection[name] = normalizeBehaviorCalls(body);
+    }
+  }
   const errors = validateGame(game).filter(
     (issue) => issue.severity === "error",
   );

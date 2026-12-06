@@ -1,0 +1,231 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pinball Driver game definition version 1",
+  "description": "Proposed UTF-8 JSON game definition with counter and indicator name arrays, input and behavior handler maps, shared global hardware mappings, and static CSS appearances. In-progress game state is not stored. Tweening is deferred.",
+  "$comment": "Schema validation covers shape and value types. Loader validation must additionally check the semantic rules listed in x-loader-validation. JSON Schema defaults are annotations; the loader supplies defaults.",
+  "type": "object",
+  "required": ["name", "formatVersion"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "formatVersion": {
+      "const": 1
+    },
+    "Counters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/identifier"
+      },
+      "uniqueItems": true,
+      "default": [],
+      "description": "Counter names, unique ignoring case across Counters, Indicators, and Rollovers. Each starts at 0."
+    },
+    "Rollovers": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/handler"
+      },
+      "default": {},
+      "description": "Logical input names mapped to handler source. Multiple physical ports may map to one logical input. Associated indicators start Off."
+    },
+    "Behaviors": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/handler"
+      },
+      "default": {},
+      "description": "Behavior names mapped to program strings. Any nonempty key is allowed. Activate() looks up on-<name> ignoring ASCII case; on-PowerOn is invoked at startup. Keys not reachable through the current language remain allowed."
+    },
+    "bindings": {
+      "$ref": "#/$defs/bindings"
+    },
+    "Indicators": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/identifier"
+      },
+      "uniqueItems": true,
+      "default": [],
+      "description": "Indicator names. Each starts Off. An indicator without hardware or touchscreen bindings is internal."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^(?!(?:[iI][fF]|[eE][lL][sS][eE]|[oO][nN]|[oO][fF][fF])$)[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "handler": {
+      "type": "string",
+      "default": "",
+      "description": "Handler source after JSON decoding. Normalize line endings to LF. Validate with the handler parser; indentation and case are preserved."
+    },
+    "hardwareBinding": {
+      "type": "object",
+      "description": "One global port mapped to a logical name from Rollovers or Indicators. Multiple distinct ports may share the same name. A sensorLed entry uses the same port for input and LED. Sensors rearm independently.",
+      "required": ["name", "kind", "port"],
+      "properties": {
+        "kind": {
+          "enum": ["sensor", "led", "sensorLed"]
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Global hardware port. 0-5 belong to the first PY32, 6-11 to the second, and so on. Validate against installed hardware."
+        },
+        "activation": {
+          "const": "ballArrival",
+          "description": "Transition from no ball to ball present. Rearm after departure.",
+          "default": "ballArrival"
+        },
+        "name": {
+          "$ref": "#/$defs/identifier"
+        },
+        "modes": {
+          "$ref": "#/$defs/appearances"
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "sensor"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "modes": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "led"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "activation": false
+            }
+          }
+        }
+      ]
+    },
+    "displayBinding": {
+      "type": "object",
+      "description": "Connects a counter, Indicator, or indicator-capable Rollover to an existing touchscreen element. Bindings are optional. Object references resolve ignoring case. UI element identifiers follow the UI configuration.",
+      "required": ["object", "element"],
+      "properties": {
+        "object": {
+          "$ref": "#/$defs/identifier"
+        },
+        "element": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": true
+    },
+    "actionBinding": {
+      "type": "object",
+      "description": "Touchscreen button binding. activate is the bare behavior reference, so GameStart resolves to on-GameStart. It has no hardware input ID.",
+      "required": ["element", "activate"],
+      "properties": {
+        "element": {
+          "type": "string",
+          "minLength": 1
+        },
+        "activate": {
+          "$ref": "#/$defs/identifier"
+        },
+        "enabledWhen": {
+          "enum": ["gameInactive"],
+          "description": "For current single-player GameStart, enabled while inactive and disabled during startup and play. Re-enable after GameOver completes."
+        }
+      },
+      "additionalProperties": true
+    },
+    "bindings": {
+      "type": "object",
+      "description": "Optional deployment and touchscreen mappings, separate from game logic. Missing lists default to empty.",
+      "required": [],
+      "properties": {
+        "hardware": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/hardwareBinding"
+          },
+          "default": []
+        },
+        "display": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/displayBinding"
+          },
+          "default": []
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionBinding"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": true,
+      "default": {}
+    },
+    "cssColor": {
+      "type": "string",
+      "pattern": "^(?:#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})|[rR][gG][bB]\\(\\s*(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[0-9]{1,2})\\s*,\\s*(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[0-9]{1,2})\\s*,\\s*(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[0-9]{1,2})\\s*\\)|[bB][lL][aA][cC][kK]|[gG][rR][aA][yY]|[dD][aA][rR][kK][gG][rR][aA][yY]|[sS][iI][lL][vV][eE][rR]|[lL][iI][gG][hH][tT][gG][rR][aA][yY]|[wW][hH][iI][tT][eE]|[lL][iI][gG][hH][tT][cC][oO][rR][aA][lL]|[bB][rR][oO][wW][nN]|[mM][aA][rR][oO][oO][nN]|[dD][aA][rR][kK][rR][eE][dD]|[rR][eE][dD]|[sS][aA][lL][mM][oO][nN]|[tT][oO][mM][aA][tT][oO]|[cC][oO][rR][aA][lL]|[lL][iI][gG][hH][tT][sS][aA][lL][mM][oO][nN]|[cC][hH][oO][cC][oO][lL][aA][tT][eE]|[dD][aA][rR][kK][oO][rR][aA][nN][gG][eE]|[oO][rR][aA][nN][gG][eE]|[dD][aA][rR][kK][gG][oO][lL][dD][eE][nN][rR][oO][dD]|[gG][oO][lL][dD]|[kK][hH][aA][kK][iI]|[lL][iI][gG][hH][tT][yY][eE][lL][lL][oO][wW]|[oO][lL][iI][vV][eE]|[yY][eE][lL][lL][oO][wW]|[lL][iI][gG][hH][tT][gG][rR][eE][eE][nN]|[dD][aA][rR][kK][gG][rR][eE][eE][nN]|[gG][rR][eE][eE][nN]|[lL][iI][mM][eE]|[mM][eE][dD][iI][uU][mM][sS][eE][aA][gG][rR][eE][eE][nN]|[mM][eE][dD][iI][uU][mM][sS][pP][rR][iI][nN][gG][gG][rR][eE][eE][nN]|[mM][eE][dD][iI][uU][mM][aA][qQ][uU][aA][mM][aA][rR][iI][nN][eE]|[tT][uU][rR][qQ][uU][oO][iI][sS][eE]|[lL][iI][gG][hH][tT][sS][eE][aA][gG][rR][eE][eE][nN]|[mM][eE][dD][iI][uU][mM][tT][uU][rR][qQ][uU][oO][iI][sS][eE]|[lL][iI][gG][hH][tT][cC][yY][aA][nN]|[dD][aA][rR][kK][sS][lL][aA][tT][eE][gG][rR][aA][yY]|[tT][eE][aA][lL]|[dD][aA][rR][kK][cC][yY][aA][nN]|[aA][qQ][uU][aA]|[lL][iI][gG][hH][tT][bB][lL][uU][eE]|[sS][kK][yY][bB][lL][uU][eE]|[lL][iI][gG][hH][tT][sS][kK][yY][bB][lL][uU][eE]|[lL][iI][gG][hH][tT][sS][tT][eE][eE][lL][bB][lL][uU][eE]|[mM][iI][dD][nN][iI][gG][hH][tT][bB][lL][uU][eE]|[nN][aA][vV][yY]|[dD][aA][rR][kK][bB][lL][uU][eE]|[mM][eE][dD][iI][uU][mM][bB][lL][uU][eE]|[bB][lL][uU][eE]|[mM][eE][dD][iI][uU][mM][sS][lL][aA][tT][eE][bB][lL][uU][eE]|[mM][eE][dD][iI][uU][mM][pP][uU][rR][pP][lL][eE]|[iI][nN][dD][iI][gG][oO]|[mM][eE][dD][iI][uU][mM][oO][rR][cC][hH][iI][dD]|[vV][iI][oO][lL][eE][tT]|[pP][uU][rR][pP][lL][eE]|[dD][aA][rR][kK][mM][aA][gG][eE][nN][tT][aA]|[fF][uU][cC][hH][sS][iI][aA]|[oO][rR][cC][hH][iI][dD]|[mM][eE][dD][iI][uU][mM][vV][iI][oO][lL][eE][tT][rR][eE][dD]|[cC][rR][iI][mM][sS][oO][nN]|[pP][iI][nN][kK]|[lL][iI][gG][hH][tT][pP][iI][nN][kK])$",
+      "description": "Static CSS color string. Supports the supplied named-color palette, #RGB, #RRGGBB, and integer rgb(r,g,b), ignoring case. Black is #000000, CSS green #008000, and lime #00FF00. Alpha and additional CSS syntaxes are deferred.",
+      "examples": ["Black", "RGB(0,0,0)", "#000000", "Red"]
+    },
+    "appearances": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/cssColor"
+      },
+      "default": {},
+      "description": "Appearance keys resolve ignoring case. Missing On uses White and missing Off uses Black. Unknown requested appearance falls back to this entry On. Show, On, and Off replace the prior appearance across mapped ports. Tweening and sequence objects are deferred."
+    }
+  },
+  "x-loader-validation": [
+    "Reject duplicate JSON object keys before parsing loses them. For logical maps and appearance maps reject duplicates ignoring ASCII case. Structural JSON field names retain exact spelling.",
+    "Require Counter names, Indicators names, and Rollovers keys to be unique ignoring case across their shared namespace. Require Behaviors keys to be unique ignoring case in their separate namespace.",
+    "Parse all Rollovers and Behaviors string values with the agreed handler grammar, including string literals. Resolve language keywords, methods, functions, objects, behaviors and appearance names ignoring ASCII case; preserve source and literal string contents. Validate state-object references. Missing named behaviors are no-ops.",
+    "Apply missing collection defaults. Initialize counters to 0 and Indicators and associated rollover indicators Off before running on-PowerOn. Do not save or restore in-progress state.",
+    "Warn about and ignore unknown structural fields. The obsolete flags collection, per-object IDs and display fields are not part of this format and should produce migration warnings when encountered.",
+    "Hardware names resolve to Rollovers or Indicators. Sensor and sensorLed mappings require a Rollover. LED mappings require an Indicator or indicator-capable Rollover. Multiple ports may share a name. Reject conflicting ownership of physical input or output functions; do not impose one-binding-per-name.",
+    "Each physical sensor tracks occupancy and rearms independently. Arrival at any mapped sensor dispatches the logical Rollover handler under receipt ordering and GameActive gating. Repeated reports of occupancy do not trigger a new event.",
+    "Resolve modes keys ignoring case. On() equals Show(\"On\") and Off() equals Show(\"Off\"). Show(\"Off\") sets logical state Off; every other requested appearance sets logical state On, including unknown appearances. These state changes work without visual bindings.",
+    "Propagate Show(), On(), and Off() to all hardware entries mapped to that name. Each entry resolves its own appearance. Missing On defaults White (#FFFFFF), missing Off defaults Black (#000000); unknown requested appearance falls back to entry On. Every new call replaces its previous appearance or animation.",
+    "The current schema supports static CSS color strings only. Color-sequence tweening is deferred and does not yet have an accepted JSON representation.",
+    "Validate global port against installed hardware. Translate p to node floor(p/6)+1 and local port p modulo 6 internally. Validate display and action element references using the UI configuration.",
+    "No object is required to have a hardware or display binding. An indicator with neither is internal and invisible. Explicit touchscreen bindings count as visual mappings.",
+    "GameStart is a touchscreen action with activate GameStart and enabledWhen gameInactive. Compare behavior references ignoring case. Disable Start during initialization and active single-player play. Continue protocol, keepalive and display processing while inactive.",
+    "Preserve replay configuration, Add stepping, callback snapshots and explicit behavior invocation rules from Program Rules.",
+    "AddBonus(destination,step,intervalMs,multiplier) awaits timed payout with runtime servicing. Defaults are step 1000, interval 250 ms and multiplier 1 for missing, nonnumeric or nonpositive values. Missing/non-counter/self destinations do nothing. Any gameplay arrival cancels the timer and awards the remaining multiplied bonus before the current handler completes and the queued event is dispatched. Destination Add replay checks still run."
+  ]
+}

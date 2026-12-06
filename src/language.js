@@ -128,3 +128,11 @@ export function printProgram(body, depth = 0) {
     })
     .join("\n");
 }
+
+// Upgrade method calls without changing quoted text or physical activation names.
+export function normalizeBehaviorCalls(source) {
+  return source.replace(
+    /("(?:[^"\\]|\\.)*")|(\.\s*)activate(\s*\()/gi,
+    (match, literal, dot, opening) => literal ?? `${dot}Run${opening}`,
+  );
+}

@@ -1,4 +1,4 @@
-import { parseProgram } from "./language.js";
+import { parseProgram, normalizeBehaviorCalls } from "./language.js";
 
 const key = (value) => String(value).toLowerCase();
 const integer = (value) => {
@@ -38,9 +38,15 @@ export class Simulator {
         mode: "Off",
       });
     for (const [name, source] of Object.entries(game.Rollovers || {}))
-      this.handlers.set("rollover:" + key(name), parseProgram(source));
+      this.handlers.set(
+        "rollover:" + key(name),
+        parseProgram(normalizeBehaviorCalls(source)),
+      );
     for (const [name, source] of Object.entries(game.Behaviors || {}))
-      this.handlers.set("behavior:" + key(name), parseProgram(source));
+      this.handlers.set(
+        "behavior:" + key(name),
+        parseProgram(normalizeBehaviorCalls(source)),
+      );
     this.perform(() => this.behavior("PowerOn"));
   }
   note(message) {
@@ -123,8 +129,8 @@ export class Simulator {
         throw new Error("Random requires minimum and maximum integer bounds.");
       return args[0] + Math.floor(this.random() * (args[1] - args[0] + 1));
     }
-    if (method === "activate") {
-      if (args.length) throw new Error("Activate takes no arguments.");
+    if (method === "run") {
+      if (args.length) throw new Error("Run takes no arguments.");
       yield* this.behavior(node.object);
       return;
     }
@@ -310,11 +316,11 @@ export class Simulator {
       }.bind(this),
     );
   }
-  activate(name) {
+  run(name) {
     this.perform(
       function* () {
         this.finishBonus();
-        this.note(`${name}: activated`);
+        this.note(`${name}: run`);
         yield* this.behavior(name);
       }.bind(this),
     );
