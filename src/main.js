@@ -33,6 +33,7 @@ let viewDirty = false;
 let refreshTimer;
 let toastTimer;
 const workspace = Blockly.inject("canvas", {
+  media: `${import.meta.env.BASE_URL}media/`,
   toolbox,
   renderer: "zelos",
   grid: { spacing: 22, length: 2, colour: "#d8e1ee", snap: false },

@@ -23,6 +23,11 @@ npm run dev
 
 Open the local URL printed by Vite. Use `npm run build` for a static production build in `dist`, and `npm test` for the JSON roundtrip and language checks.
 
+The dev/build scripts copy Blockly's installed media files into `public/media`
+(generated and ignored by Git), so icons and cursors are served locally. The
+Pinball Driver firmware can package the production build for hosting directly
+from its ESP32; see its [Wi-Fi and editor hosting guide](https://github.com/toebes/pinball-driver/blob/main/docs/wifi-editor.md).
+
 ## Editing a game
 
 - Open JSON to import a game, or load the bundled Red Baron definition.
