@@ -358,6 +358,14 @@ textarea {
   font-size: 11px;
   color: #95a1ad;
 }
+#all-objects {
+  margin-left: auto;
+  white-space: nowrap;
+}
+#all-objects[aria-pressed="true"] {
+  background: #edf1f7;
+  color: #284a71;
+}
 .workspace {
   flex: 1;
   position: relative;

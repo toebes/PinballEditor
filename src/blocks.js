@@ -656,7 +656,7 @@ export function exportGame(workspace, base, originals) {
   const indicators = [];
   const rollovers = Object.create(null);
   const behaviors = Object.create(null);
-  for (const root of workspace.getTopBlocks(true)) {
+  for (const root of workspace.getTopBlocks(false)) {
     if (!rootTypes[root.type])
       throw new Error(
         "Connect loose actions and values to a top-level block before exporting.",

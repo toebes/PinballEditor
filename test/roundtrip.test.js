@@ -56,6 +56,22 @@ test("block edits produce updated handler code while bindings remain intact", ()
   }
 });
 
+test("moving declarations for the overview preserves export order", () => {
+  const workspace = new Blockly.Workspace();
+  try {
+    const originals = loadGame(workspace, redBaron);
+    const first = workspace.getBlocksByType("pb_indicator", false)[0];
+    first.moveBy(0, 10000);
+    const actual = exportGame(workspace, redBaron, originals);
+    assert.deepEqual(actual.Indicators, redBaron.Indicators);
+    assert.deepEqual(actual.Counters, redBaron.Counters);
+    assert.deepEqual(Object.keys(actual.Rollovers), Object.keys(redBaron.Rollovers));
+    assert.deepEqual(Object.keys(actual.Behaviors), Object.keys(redBaron.Behaviors));
+  } finally {
+    workspace.dispose();
+  }
+});
+
 test("unrecognized imported syntax is preserved as source and remains editable", () => {
   const game = {
     name: "Future",

@@ -25,6 +25,9 @@ let base = emptyGame();
 let originals = new Map();
 let selected = null;
 let focusedId = null;
+let showAllObjects = false;
+let focusedScale = 0.78;
+const focusedMinScale = 0.2;
 let busy = false;
 let currentView = "blocks";
 let sourceDirty = false;
@@ -42,7 +45,7 @@ const workspace = Blockly.inject("canvas", {
     wheel: true,
     startScale: 0.78,
     maxScale: 1.5,
-    minScale: 0.2,
+    minScale: focusedMinScale,
   },
   move: { scrollbars: true, drag: true, wheel: false },
   trashcan: true,
@@ -163,6 +166,7 @@ function refresh() {
     $("draft-state").textContent = "Incomplete blocks";
   }
   focusCanvas();
+  if (showAllObjects) layoutObjects();
   renderExplorer();
   if (selected && !sourceDirty) updateInspector();
   const counts = workspace
@@ -214,13 +218,14 @@ function selectRoot(root, center = true) {
   selected = root;
   if (root) {
     focusedId = root.id;
-    focusCanvas();
+    if (showAllObjects && root.type === "pb_indicator") setOverview(false);
+    else focusCanvas();
     root.select();
     if (center) {
       if (currentView !== "split") switchView("blocks");
-      workspace.scroll(0, 0);
+      if (showAllObjects) workspace.centerOnBlock(root.id);
+      else workspace.scroll(0, 0);
     }
-    $("workspace-title").textContent = root.getFieldValue("NAME");
   } else $("workspace-title").textContent = "All game objects";
   updateInspector();
   renderExplorer();
@@ -354,15 +359,44 @@ function focusCanvas() {
       null;
   }
   for (const root of workspace.getTopBlocks(false)) {
-    const visible = !rootTypes[root.type] || root.id === focusedId;
+    const visible =
+      !rootTypes[root.type] ||
+      (showAllObjects ? root.type !== "pb_indicator" : root.id === focusedId);
     const svg = root.getSvgRoot();
     if (svg) svg.style.display = visible ? "" : "none";
     for (const child of root.getDescendants(false))
       child.setConnectionTracking(visible);
   }
   const root = workspace.getBlockById(focusedId);
-  if (root) $("workspace-title").textContent = root.getFieldValue("NAME");
+  const overviewButton = $("all-objects");
+  overviewButton.setAttribute("aria-pressed", String(showAllObjects));
+  overviewButton.textContent = showAllObjects
+    ? "Show Individual Objects"
+    : "Show All Objects";
+  if (showAllObjects) $("workspace-title").textContent = "Rollovers and behaviors";
+  else if (root) $("workspace-title").textContent = root.getFieldValue("NAME");
   else $("workspace-title").textContent = "Add an object to start";
+}
+function layoutObjects() {
+  const roots = [
+    ...workspace.getBlocksByType("pb_rollover", false),
+    ...workspace.getBlocksByType("pb_behavior", false),
+  ];
+  const x = 35;
+  const gap = 64;
+  let y = 35;
+  Blockly.Events.disable();
+  try {
+    for (const root of roots) {
+      const bounds = root.getBoundingRectangle();
+      const dx = x - bounds.left;
+      const dy = y - bounds.top;
+      if (dx || dy) root.moveBy(dx, dy);
+      y += bounds.bottom - bounds.top + gap;
+    }
+  } finally {
+    Blockly.Events.enable();
+  }
 }
 function arrange() {
   Blockly.Events.disable();
@@ -375,6 +409,7 @@ function arrange() {
     Blockly.Events.enable();
   }
   focusCanvas();
+  if (showAllObjects) layoutObjects();
   workspace.scroll(0, 0);
 }
 function switchView(view) {
@@ -533,7 +568,32 @@ $("validation-toggle").onclick = () => {
 for (const tab of document.querySelectorAll("[data-view]"))
   tab.onclick = () => switchView(tab.dataset.view);
 $("arrange").onclick = arrange;
+function setOverview(enabled) {
+  if (!enabled) workspace.setScale(focusedScale);
+  else {
+    focusedScale = workspace.scale;
+    Blockly.Events.disable();
+    try {
+      for (const root of workspace.getTopBlocks(false))
+        root.setCollapsed(false);
+    } finally {
+      Blockly.Events.enable();
+    }
+  }
+  showAllObjects = enabled;
+  workspace.options.zoomOptions.minScale = showAllObjects ? 0.05 : focusedMinScale;
+  arrange();
+  const roots = workspace.getTopBlocks(false);
+  $("collapse").textContent = roots.some((root) => !root.isCollapsed())
+    ? "Collapse"
+    : "Expand";
+}
+$("all-objects").onclick = () => setOverview(!showAllObjects);
 $("fit").onclick = () => {
+  if (showAllObjects) {
+    workspace.zoomToFit();
+    return;
+  }
   workspace.setScale(0.85);
   workspace.scroll(0, 0);
 };
