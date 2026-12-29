@@ -589,6 +589,293 @@ textarea {
   white-space: pre;
   min-height: 100px;
 }
+.playfield-view {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-content: start;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 24px;
+  overflow: auto;
+  padding: clamp(10px, 3vw, 32px);
+  background: #f5f7fb;
+}
+.playfield-holes {
+  flex: 1 1 340px;
+  max-width: 610px;
+  display: grid;
+  grid-template-columns: minmax(0, 0.4fr) repeat(12, minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+  padding: 8px 4px 4px;
+  background: #e1b18c;
+  border: 8px solid #744f43;
+  border-radius: 6px;
+  color: #52372f;
+  font: 600 12px var(--mono);
+  box-shadow: inset 0 0 0 1px #9c6553, 0 3px 8px #261b151f;
+}
+.playfield-touchscreen {
+  grid-area: 1 / 1 / 2 / -1;
+  width: 100%;
+  max-width: 460px;
+  margin-bottom: 8px;
+  padding: 12px;
+  border: 5px solid #35383b;
+  border-radius: 12px;
+  background: #18212c;
+  color: #edf2f7;
+  font-family: "DM Sans", sans-serif;
+}
+.playfield-touchscreen h2 {
+  margin: 0 0 8px;
+  color: #b5c6d7;
+  font-size: 12px;
+}
+.playfield-display {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin: 0;
+}
+.playfield-display div {
+  padding: 5px 8px;
+  border: 1px solid #475460;
+  border-radius: 5px;
+  background: #101821;
+  overflow-wrap: anywhere;
+}
+.playfield-display dt {
+  color: #c9d7e3;
+  font-size: 11px;
+}
+.playfield-display dd {
+  margin: 2px 0 0;
+  color: #ffdb92;
+  font: 600 15px var(--mono);
+}
+.playfield-screen-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+.playfield-screen-actions button {
+  padding: 4px 10px;
+  border-color: #6e889c;
+  background: #243d52;
+  color: #e3edf5;
+}
+.playfield-screen-actions button:disabled {
+  opacity: 0.65;
+}
+.playfield-touchscreen p {
+  margin: 0;
+}
+.playfield-panel-seam {
+  grid-area: 3 / 6 / 12 / 7;
+  align-self: stretch;
+  justify-self: start;
+  border-left: 1px solid #ba896d;
+}
+.playfield-launch-lane {
+  position: relative;
+  grid-area: 3 / 13 / 14 / 14;
+  align-self: stretch;
+  width: 100%;
+  border: 1px solid #658ba3;
+  background: linear-gradient(90deg, #779fb8, #b7d9ed 42%, #9bc2db);
+  box-shadow: inset 2px 0 3px #4c728d, inset -2px 0 3px #7196b3;
+}
+.playfield-launch-lane::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  aspect-ratio: 1 / 2;
+  background: #b7d9ed;
+  clip-path: polygon(0 0, 100% 0, 100% 51%, 0 100%);
+  content: "";
+}
+.playfield-launch-lane::after {
+  position: absolute;
+  right: 22%;
+  bottom: 4%;
+  width: 56%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, white, #b8c7cf 30%, #53626c 65%, #344551);
+  box-shadow: 0 2px 3px #3e5a70;
+  content: "";
+}
+.playfield-lower {
+  position: relative;
+  grid-area: 12 / 1 / 13 / 13;
+  display: grid;
+  grid-template-columns: minmax(0, 0.4fr) repeat(11, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  width: 100%;
+  aspect-ratio: 1.9;
+  overflow: hidden;
+  border-top: 1px solid #ba896d;
+  background: linear-gradient(
+    90deg,
+    #e5ba98 38.5%,
+    #ba896d 38.5% calc(38.5% + 1px),
+    #e5ba98 calc(38.5% + 1px),
+    #dba781
+  );
+}
+.playfield-lower::before,
+.playfield-lower::after {
+  position: absolute;
+  bottom: 3%;
+  height: 73%;
+  background: linear-gradient(145deg, #bc835f, #a97153);
+  clip-path: polygon(0 0, 3% 0, 5% 30%, 15% 40%, 78% 56%, 100% 83%, 100% 100%, 0 100%);
+  clip-path: shape(
+    from 0 2%,
+    curve to 4% 2% with 0 0 / 4% 0,
+    vline to 18%,
+    curve to 22% 37% with 4% 29% / 10% 34%,
+    line to 78% 55%,
+    curve to 100% 82% with 87% 59% / 88% 81%,
+    vline to 100%,
+    hline to 0,
+    close
+  );
+  content: "";
+}
+.playfield-lower::before {
+  left: 7.5%;
+  width: 43%;
+}
+.playfield-lower::after {
+  right: 0;
+  width: 25%;
+  transform: scaleX(-1);
+}
+.playfield-flipper-assembly {
+  position: relative;
+  z-index: 1;
+  grid-area: 1 / 6 / 2 / 13;
+  /* E–K centers the assembly on H. Shift half a pitch toward G. */
+  transform: translateX(calc(-100% / 14));
+}
+.playfield-flipper {
+  position: absolute;
+  bottom: 18%;
+  width: 35%;
+  height: 14%;
+  border-radius: 18% 6% 6% 18% / 50% 20% 20% 50%;
+  background: linear-gradient(#f8797a, #d64d56 82%, #a33942);
+  clip-path: shape(
+    from 0 50%,
+    curve to 17% 0 with 0 22% / 7.5% 0,
+    curve to 25% 5% with 20% 0 / 23% 2%,
+    line to 96% 68%,
+    curve to 96% 100% with 101% 72% / 101% 100%,
+    hline to 17%,
+    curve to 0 50% with 7.5% 100% / 0 78%,
+    close
+  );
+}
+.playfield-flipper-left {
+  left: 9%;
+}
+.playfield-flipper-right {
+  right: 9%;
+  transform: scaleX(-1);
+}
+.playfield-drain {
+  position: absolute;
+  bottom: 2%;
+  left: 50%;
+  width: 16.5%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border: 3px solid #b98668;
+  border-radius: 50%;
+  background: #68463a;
+  box-shadow: inset 0 3px 5px #3e2722;
+}
+.playfield-apron {
+  grid-area: 13 / 1 / 14 / 13;
+  width: 100%;
+  aspect-ratio: 5.3;
+  border-top: 1px solid #744f43;
+  background:
+    linear-gradient(90deg, #a9c9dd 0 82%, #744f43 82% 83%, #9bc2db 83%) top / 100% 51% no-repeat,
+    linear-gradient(180deg, #a97153, #744f43);
+  box-shadow: inset 0 -3px #68463a;
+}
+.playfield-hole-slot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+}
+.playfield-hole-slot[data-rollover]:has(> .playfield-hole:is(:hover, :focus-visible)) {
+  z-index: 2;
+}
+.playfield-hole-slot[data-rollover]:has(> .playfield-hole:is(:hover, :focus-visible))::after {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #18212c;
+  color: white;
+  font: 600 12px "DM Sans", sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  content: attr(data-rollover);
+}
+.playfield-hole,
+.playfield-hole:hover {
+  width: 42%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #52372f42;
+  padding: 0;
+  background: transparent;
+}
+.playfield-hole.assigned {
+  background: #454545;
+  border-color: #12635c99;
+}
+.playfield-hole[aria-pressed="true"] {
+  border-color: #204d83;
+}
+.playfield-assignment {
+  display: grid;
+  gap: 10px;
+  flex: 1 1 230px;
+  min-width: 0;
+  max-width: 320px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+}
+.playfield-assignment h2,
+.playfield-assignment p {
+  margin: 0;
+}
+.playfield-assignment h2 {
+  font-size: 18px;
+}
+.playfield-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.playfield-assignment small {
+  color: #657488;
+}
 .text-actions {
   display: flex;
   justify-content: space-between;
@@ -827,6 +1114,20 @@ dialog form > .primary {
   flex: 1;
   padding: 24px;
   background: #f5f7fb;
+}
+.sim-playfield-layout {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+.sim-playfield-controls {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.sim-playfield-layout .playfield-hole:disabled {
+  opacity: 1;
+  pointer-events: none;
 }
 .sim-heading {
   display: flex;

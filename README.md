@@ -30,7 +30,7 @@ from its ESP32; see its [Wi-Fi and editor hosting guide](https://github.com/toeb
 
 ## Editing a game
 
-- Open JSON to import a game, or load the bundled Red Baron definition.
+- Open JSON to import a game, or load the bundled Red Baron definition from Pinball Driver's `docs/examples/red-baron.game.json`. On startup, the editor uses the bundled definition when there is no saved browser draft.
 - Indicators, Rollovers and Behaviors are top-level blocks. Counters are editable declarations in the left panel.
 - Choose an object on the left to view just its rules. Add readable actions from Scoring, Lights, Behaviors, Conditions, Values, and Replay. Object dropdowns select from the game declarations.
 - Common blocks read like "Add 1000 to ScoreCounter", "Turn ARollover On", and "Run ACE". Generic method/function calls remain under Advanced for extensions.

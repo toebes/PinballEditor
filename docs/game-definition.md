@@ -129,6 +129,7 @@ CheckInternalCounter.Run();"}
 | Behavior         | on-`<identifier>` map key and handler string | Use "" for an empty handler                                                  |
 
 - The game record requires name and formatVersion. Counters and Indicators are optional arrays of identifier strings, each defaulting to []. Rollovers and Behaviors are optional name-to-handler maps, each defaulting to {}. JSON structural field names retain their specified case.
+- The optional `sensorLocations` map records playfield holes by logical rollover name, for example `"sensorLocations": { "A1": "ARollover", "J9": "CRollover" }`. Columns A–L run left to right, and rows 1–9 run from the back of the playfield toward the flippers. Rows 3 and 9 omit columns C, E, and K. Column L has a single hole at L1. Rollover names resolve case-insensitively, and several holes may reference the same rollover. The map stores physical placement separately from hardware port bindings. Games without the field have no saved placements.
 
 - Each Counters array entry is an identifier string. The counter starts at 0. Initialization and replay configuration remain in on-PowerOn and on-GameStart.
 

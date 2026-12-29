@@ -1,10 +1,12 @@
 import { Simulator } from "./simulator.js";
+import { createPlayfieldBoard } from "./playfield-view.js";
 
 export function createSimulatorView(container, getGame, onEdit) {
   let runtime = null;
   let signature = "";
   let visible = false;
   let previousTime = performance.now();
+  let placedRollovers = new Map();
   const counters = new Map();
   const indicators = new Map();
   const actions = [];
@@ -20,7 +22,7 @@ export function createSimulatorView(container, getGame, onEdit) {
     element("h2", "Playfield simulator"),
     element(
       "p",
-      "Click a rollover to send a ball arrival. Indicators are display-only.",
+      "Click an assigned hole or a rollover control to send a ball arrival.",
     ),
   );
   const reset = element("button", "Reset simulation");
@@ -40,19 +42,51 @@ export function createSimulatorView(container, getGame, onEdit) {
   const logs = element("ol", undefined, "sim-log");
   const details = element("details");
   details.append(element("summary", "Recent events"), logs);
-  container.append(
-    header,
+  const board = createPlayfieldBoard((hole) => {
+    const rollover = placedRollovers.get(hole);
+    if (rollover) triggerRollover(rollover);
+  });
+  const layout = element("div", undefined, "sim-playfield-layout");
+  const controls = element("div", undefined, "sim-playfield-controls");
+  controls.append(
     actionBar,
-    status,
-    changed,
     element("h3", "Counters"),
     counterGrid,
     element("h3", "Rollovers & indicators"),
     lightGrid,
     details,
   );
+  layout.append(board.element, controls);
+  container.append(header, status, changed, layout);
+  function canRunAction(binding) {
+    return (
+      !runtime.error &&
+      !(keyName(binding.enabledWhen) === "gameinactive" && runtime.active())
+    );
+  }
+  function runAction(name) {
+    runtime.run(name);
+    update();
+  }
+  function triggerRollover(name) {
+    runtime.click(name);
+    update();
+  }
   function update() {
     if (!runtime) return;
+    board.updateTouchscreen((name) => {
+      const value = runtime.objects.get(keyName(name))?.value;
+      if (typeof value === "boolean") return value ? "On" : "Off";
+      return String(value ?? "—");
+    }, canRunAction);
+    for (const [hole, name] of placedRollovers) {
+      const button = board.holes.get(hole);
+      const color = runtime.colors(name)[0]?.color || "";
+      button.disabled = !!runtime.error;
+      button.style.backgroundColor = /^(?:black|#000(?:000)?)$/i.test(color)
+        ? ""
+        : color;
+    }
     for (const [name, output] of counters)
       output.value = String(runtime.get(name));
     for (const [name, { button, lamps, state, rollover }] of indicators) {
@@ -69,10 +103,7 @@ export function createSimulatorView(container, getGame, onEdit) {
       });
     }
     for (const { button, binding } of actions)
-      button.disabled =
-        !!runtime.error ||
-        (binding.enabledWhen?.toLowerCase() === "gameinactive" &&
-          runtime.active());
+      button.disabled = !canRunAction(binding);
     status.textContent = runtime.error
       ? "Simulation stopped: " + runtime.error + " Reset to try again."
       : runtime.pending
@@ -124,6 +155,19 @@ export function createSimulatorView(container, getGame, onEdit) {
     const next = new Simulator(game);
     runtime = next;
     signature = JSON.stringify(game);
+    const rolloverNames = new Map(
+      Object.keys(game.Rollovers || {}).map((name) => [keyName(name), name]),
+    );
+    const locations = game.sensorLocations || {};
+    placedRollovers = new Map();
+    for (const [hole, button] of board.holes) {
+      const name = rolloverNames.get(keyName(locations[hole]));
+      if (name) placedRollovers.set(hole, name);
+      button.disabled = !name;
+      button.style.backgroundColor = "";
+    }
+    board.setLocations(locations);
+    board.setTouchscreen(game.bindings || {}, runAction);
     changed.hidden = true;
     counterGrid.replaceChildren();
     lightGrid.replaceChildren();
@@ -156,10 +200,7 @@ export function createSimulatorView(container, getGame, onEdit) {
       );
       if (keyName(binding.activate) === "gamestart")
         button.className = "primary";
-      button.onclick = () => {
-        runtime.run(binding.activate);
-        update();
-      };
+      button.onclick = () => runAction(binding.activate);
       addLocations(button, [
         {
           kind: binding.element ? "esp32" : "internal",
@@ -223,11 +264,7 @@ export function createSimulatorView(container, getGame, onEdit) {
         state,
       );
       addLocations(button, locationLabels(game, name));
-      if (rollover)
-        button.onclick = () => {
-          runtime.click(name);
-          update();
-        };
+      if (rollover) button.onclick = () => triggerRollover(name);
       const card = element("div", undefined, "sim-light-card");
       card.append(
         button,
@@ -250,7 +287,7 @@ export function createSimulatorView(container, getGame, onEdit) {
     const now = performance.now();
     const elapsed = now - previousTime;
     previousTime = now;
-    if (visible && runtime?.pending && !document.hidden) {
+    if (visible && runtime?.hasTimedWork && !document.hidden) {
       runtime.tick(elapsed);
       update();
     }

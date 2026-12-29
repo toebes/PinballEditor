@@ -48,6 +48,16 @@
     "bindings": {
       "$ref": "#/$defs/bindings"
     },
+    "sensorLocations": {
+      "type": "object",
+      "description": "Optional playfield hole IDs mapped to logical rollover names. Multiple holes may reference the same rollover.",
+      "propertyNames": {
+        "pattern": "^(?:[A-K][1245678]|[ABDFGHIJ][39]|L1)$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/identifier"
+      }
+    },
     "Indicators": {
       "type": "array",
       "items": {

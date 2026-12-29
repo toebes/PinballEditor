@@ -18,6 +18,7 @@ export class Simulator {
     this.log = [];
     this.time = 0;
     this.pending = null;
+    this.detectedUntil = new Map();
     this.error = "";
     for (const name of game.Counters || [])
       this.objects.set(key(name), {
@@ -63,6 +64,9 @@ export class Simulator {
   }
   active() {
     return !this.objects.has("gameactive") || this.get("GameActive");
+  }
+  get hasTimedWork() {
+    return !this.error && Boolean(this.pending || this.detectedUntil.size);
   }
   perform(factory) {
     if (this.error) return;
@@ -149,11 +153,30 @@ export class Simulator {
           throw new Error(
             "Show requires a mode string; On and Off take no arguments.",
           );
-        obj.mode = method === "show" ? args[0] : method === "on" ? "On" : "Off";
+        const mode =
+          method === "show" ? args[0] : method === "on" ? "On" : "Off";
+        if (
+          key(mode) === "detected" &&
+          this.game.bindings?.hardware?.some(
+            (binding) =>
+              binding.kind === "sensorLed" && key(binding.name) === key(obj.name),
+          )
+        ) {
+          if (this.active()) this.detectedUntil.set(obj.name, this.time + 100);
+          return;
+        }
+        this.detectedUntil.delete(obj.name);
+        obj.mode = mode;
         obj.value = key(obj.mode) !== "off";
+        if (!obj.value && key(obj.name) === "gameactive")
+          this.detectedUntil.clear();
         return;
       }
     } else {
+      if (method === "get") {
+        if (args.length) throw new Error("Get takes no arguments.");
+        return obj.value;
+      }
       if (method === "set") {
         obj.value = Math.max(0, Math.min(obj.limit, integer(args[0])));
         return;
@@ -266,6 +289,9 @@ export class Simulator {
   tick(milliseconds) {
     if (this.error) return;
     this.time += milliseconds;
+    for (const [name, due] of this.detectedUntil) {
+      if (due <= this.time) this.detectedUntil.delete(name);
+    }
     this.budget = 10000;
     try {
       while (this.pending && this.pending.due <= this.time) {
@@ -330,10 +356,11 @@ export class Simulator {
     const bindings = (this.game.bindings?.hardware || []).filter(
       (entry) => key(entry.name) === key(name) && entry.kind !== "sensor",
     );
-    const resolve = (modes) => {
+    const resolve = (modes, detected = false) => {
       const entries = Object.entries(modes || {});
       const find = (mode) =>
         entries.find(([name]) => key(name) === key(mode))?.[1];
+      if (detected) return find("Detected") ?? "Green";
       return (
         find(obj.mode) ??
         (key(obj.mode) === "off" ? "Black" : (find("On") ?? "White"))
@@ -342,7 +369,10 @@ export class Simulator {
     return bindings.length
       ? bindings.map((entry) => ({
           port: entry.port,
-          color: resolve(entry.modes),
+          color: resolve(
+            entry.modes,
+            entry.kind === "sensorLed" && this.detectedUntil.has(obj.name),
+          ),
         }))
       : [{ port: null, color: resolve({}) }];
   }

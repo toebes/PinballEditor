@@ -146,6 +146,13 @@ const friendlyCalls = [
     parts: ["Limit", "object", "to", 0],
   },
   {
+    id: "get",
+    method: "Get",
+    kind: "counter",
+    output: true,
+    parts: ["Value of", "object"],
+  },
+  {
     id: "digits",
     method: "GetDigits",
     kind: "counter",
@@ -423,6 +430,7 @@ export const toolbox = {
         ...["pb_number", "pb_string", "pb_boolean", "pb_reference"].map(
           (type) => ({ kind: "block", type }),
         ),
+        friendlyTool("get"),
         friendlyTool("random", ["pb_number", "pb_number"]),
         friendlyTool("digits", ["pb_number", "pb_number"]),
       ],

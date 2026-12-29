@@ -1,5 +1,6 @@
 import { normalizeBehaviorCalls } from "./language.js";
 import { createSimulatorView } from "./simulator-view.js";
+import { createPlayfieldView } from "./playfield-view.js";
 import "./style.css";
 import {
   Blockly,
@@ -13,8 +14,10 @@ import {
 } from "./blocks.js";
 import {
   emptyGame,
+  isPlayfieldHole,
   parseGameJson,
   renameBindings,
+  renameSensorLocations,
   validIdentifier,
   validateGame,
 } from "./model.js";
@@ -82,6 +85,24 @@ const simulatorView = createSimulatorView(
     selectRoot(root);
   },
 );
+const playfieldView = createPlayfieldView($("playfield-view"), (hole, name) => {
+  base.sensorLocations ||= {};
+  if (name === null) delete base.sensorLocations[hole];
+  else base.sensorLocations[hole] = name;
+  hasChanges = true;
+  refresh();
+});
+
+function updatePlayfield() {
+  playfieldView.update(
+    base.sensorLocations || {},
+    workspace.getBlocksByType("pb_rollover", false).map((root) =>
+      root.getFieldValue("NAME")
+    ),
+    base.bindings || {},
+    base.Counters || [],
+  );
+}
 
 function toast(message) {
   $("toast").textContent = message;
@@ -167,6 +188,7 @@ function refresh() {
   }
   focusCanvas();
   if (showAllObjects) layoutObjects();
+  if (currentView === "playfield") updatePlayfield();
   renderExplorer();
   if (selected && !sourceDirty) updateInspector();
   const counts = workspace
@@ -436,7 +458,10 @@ function switchView(view) {
   currentView = view;
   document
     .querySelector(".shell")
-    .classList.toggle("simulating", view === "simulator" || view === "split");
+    .classList.toggle(
+      "simulating",
+      view === "simulator" || view === "split" || view === "playfield",
+    );
   document
     .querySelector(".shell")
     .classList.toggle("split-view", view === "split");
@@ -446,6 +471,8 @@ function switchView(view) {
   $("workspace-label").hidden = view !== "blocks" && view !== "split";
   $("json-view").hidden = view !== "json";
   $("bindings-view").hidden = view !== "bindings";
+  $("playfield-view").hidden = view !== "playfield";
+  if (view === "playfield") updatePlayfield();
   $("simulator-view").hidden = view !== "simulator" && view !== "split";
   document.querySelector(".canvas-actions").hidden =
     view !== "blocks" && view !== "split";
@@ -506,6 +533,8 @@ workspace.addChangeListener((event) => {
       event.newValue,
       root?.type === "pb_behavior",
     );
+    if (root?.type === "pb_rollover")
+      renameSensorLocations(base, event.oldValue, event.newValue);
   }
   hasChanges = true;
   clearTimeout(refreshTimer);
@@ -815,10 +844,29 @@ window.addEventListener("beforeunload", (event) => {
   }
 });
 new ResizeObserver(() => Blockly.svgResize(workspace)).observe($("canvas"));
+
+function migrateDraftSensorLocations(game) {
+  if (Object.hasOwn(game, "sensorLocations")) return;
+  try {
+    const legacy = localStorage.getItem(
+      "pinball-studio-playfield-v1:" + game.name.trim(),
+    );
+    if (!legacy) return;
+    const locations = Object.entries(JSON.parse(legacy)).filter(
+      ([hole, name]) => isPlayfieldHole(hole) && validIdentifier(name),
+    );
+    game.sensorLocations = Object.fromEntries(locations);
+  } catch {
+    toast("Could not load earlier browser-only sensor locations.");
+  }
+}
+
 async function initialize() {
   try {
     const draft = localStorage.getItem(storageKey);
-    replaceGame(draft ? parseGameJson(draft) : await sampleGame());
+    const game = draft ? parseGameJson(draft) : await sampleGame();
+    if (draft) migrateDraftSensorLocations(game);
+    replaceGame(game);
   } catch (error) {
     replaceGame(emptyGame());
     toast(error.message);

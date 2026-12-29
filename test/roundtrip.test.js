@@ -8,7 +8,7 @@ import {
   bodySource,
   setBody,
 } from "../src/blocks.js";
-import { parseGameJson, validateGame } from "../src/model.js";
+import { parseGameJson, renameSensorLocations, validateGame } from "../src/model.js";
 import { parseProgram, printProgram } from "../src/language.js";
 
 const redBaron = JSON.parse(
@@ -24,7 +24,7 @@ test("full Red Baron roundtrip preserves original handler source, maps, counters
   const workspace = new Blockly.Workspace();
   try {
     const originals = loadGame(workspace, input);
-    assert.equal(workspace.getTopBlocks(false).length, 27);
+    assert.equal(workspace.getTopBlocks(false).length, 26);
     assert.equal(workspace.getBlocksByType("pb_source").length, 0);
     const actual = JSON.parse(
       JSON.stringify(exportGame(workspace, input, originals)),
@@ -70,6 +70,40 @@ test("moving declarations for the overview preserves export order", () => {
   } finally {
     workspace.dispose();
   }
+});
+
+test("sensor locations survive import and Blockly export", () => {
+  const game = parseGameJson(JSON.stringify({
+    name: "Playfield",
+    formatVersion: 1,
+    Rollovers: { ARollover: "" },
+    sensorLocations: { A1: "arollover", L1: "ARollover" },
+  }));
+  const workspace = new Blockly.Workspace();
+  try {
+    const originals = loadGame(workspace, game);
+    const [rollover] = workspace.getBlocksByType("pb_rollover", false);
+    rollover.setFieldValue("LaneA", "NAME");
+    renameSensorLocations(game, "ARollover", "LaneA");
+    const exported = exportGame(workspace, game, originals);
+    const reopened = parseGameJson(JSON.stringify(exported));
+    assert.deepEqual({ ...reopened.sensorLocations }, { A1: "LaneA", L1: "LaneA" });
+  } finally {
+    workspace.dispose();
+  }
+});
+
+test("sensor locations validate hole IDs, names, and duplicate keys", () => {
+  const game = { name: "Playfield", formatVersion: 1 };
+  for (const sensorLocations of [[], { C3: "Lane" }, { L2: "Lane" }, { A1: 1 }]) {
+    assert.throws(() => parseGameJson(JSON.stringify({ ...game, sensorLocations })));
+  }
+  assert.throws(() => parseGameJson(
+    '{"name":"Playfield","formatVersion":1,"sensorLocations":{"A1":"Lane","A1":"Other"}}',
+  ), /Duplicate JSON key/);
+  const missing = { ...game, sensorLocations: { A1: "Lane" } };
+  assert.equal(validateGame(missing)[0].severity, "warning");
+  assert.equal(parseGameJson(JSON.stringify(missing)).sensorLocations.A1, "Lane");
 });
 
 test("unrecognized imported syntax is preserved as source and remains editable", () => {

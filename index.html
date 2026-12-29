@@ -58,6 +58,7 @@
             <button class="tab active" data-view="blocks">Blocks</button
             ><button class="tab" data-view="json">Game JSON</button
             ><button class="tab" data-view="bindings">Bindings</button
+            ><button class="tab" data-view="playfield">Playfield</button
             ><button class="tab" data-view="simulator">Simulator</button
             ><button class="tab" data-view="split">Split view</button>
           </div>
@@ -100,6 +101,19 @@
                 Apply bindings
               </button>
             </div>
+          </section>
+          <section id="playfield-view" class="playfield-view" aria-label="Playfield sensor placement" hidden>
+            <form id="playfield-assignment" class="playfield-assignment">
+              <h2 id="playfield-selected">Select a hole</h2>
+              <label for="playfield-rollover">Rollover</label>
+              <select id="playfield-rollover"></select>
+              <div class="playfield-actions">
+                <button type="submit" class="primary">Assign</button>
+                <button id="playfield-clear" type="button">Clear hole</button>
+              </div>
+              <p id="playfield-status" role="status"></p>
+              <small>Placements are included in the exported game JSON.</small>
+            </form>
           </section>
           <section
             id="simulator-view"
@@ -194,5 +208,25 @@
     </dialog>
     <div id="toast" role="status" hidden></div>
     <script type="module" src="/src/main.js"></script>
+    <template id="playfield-board-template">
+      <div class="playfield-holes" role="group" aria-label="Playfield sensor holes">
+        <section class="playfield-touchscreen" aria-label="Touchscreen">
+          <h2>Touchscreen</h2>
+          <dl class="playfield-display"></dl>
+          <div class="playfield-screen-actions"></div>
+          <p class="playfield-screen-empty" hidden>No touchscreen bindings</p>
+        </section>
+        <div class="playfield-panel-seam" aria-hidden="true"></div>
+        <div class="playfield-launch-lane" aria-hidden="true"></div>
+        <div class="playfield-lower" aria-hidden="true">
+          <div class="playfield-flipper-assembly">
+            <span class="playfield-flipper playfield-flipper-left"></span>
+            <span class="playfield-flipper playfield-flipper-right"></span>
+            <span class="playfield-drain"></span>
+          </div>
+        </div>
+        <div class="playfield-apron" aria-hidden="true"></div>
+      </div>
+    </template>
   </body>
 </html>

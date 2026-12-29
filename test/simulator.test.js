@@ -18,6 +18,8 @@ test("Red Baron starts inactive, gates arrivals and starts via touchscreen actio
   assert.equal(sim.get("ScoreCounter"), 0);
   sim.run("GameStart");
   assert.equal(sim.get("GameActive"), true);
+  assert.equal(sim.get("BallCounter"), 0);
+  sim.click("EntryRampRollover");
   assert.equal(sim.get("BallCounter"), 1);
   sim.click("ARollover");
   assert.equal(sim.get("ScoreCounter"), 1000);
@@ -33,22 +35,31 @@ test("Red Baron starts inactive, gates arrivals and starts via touchscreen actio
   assert.equal(sim.get("ShootAgain"), true);
   assert.equal(sim.error, "");
 });
-test("mapped appearance colors and logical states update without triggering behavior", () => {
+test("ramp advances through the configured scores and flashes on detection", () => {
   const sim = create();
   sim.run("GameStart");
-  assert.equal(sim.colors("Ramp500Rollover")[0].color, "Lime");
+  assert.equal(sim.colors("Ramp500Rollover")[0].color, "Green");
   sim.click("Ramp500Rollover");
+  assert.equal(sim.get("ScoreCounter"), 500);
+  assert.equal(sim.get("RampValue"), 1000);
+  assert.equal(sim.colors("Ramp500Rollover")[0].color, "Green");
+  sim.tick(99);
+  assert.equal(sim.colors("Ramp500Rollover")[0].color, "Green");
+  sim.tick(1);
+  assert.equal(sim.colors("Ramp500Rollover")[0].color, "Yellow");
+  sim.click("Ramp500Rollover");
+  sim.tick(100);
   assert.equal(sim.colors("Ramp500Rollover")[0].color, "Blue");
   sim.click("Ramp500Rollover");
-  assert.equal(sim.colors("Ramp500Rollover")[0].color, "Red");
-  sim.click("Ramp500Rollover");
-  assert.equal(sim.get("GameCounter"), 1);
+  assert.equal(sim.get("RampValue"), 500);
+  assert.equal(sim.get("ScoreCounter"), 1750);
   sim.click("ShootAgain");
   assert.equal(sim.get("ShootAgain"), true);
 });
 test("timed bonus blocks drain continuation and new arrival finishes it before event dispatch", () => {
   const sim = create();
   sim.run("GameStart");
+  sim.click("EntryRampRollover");
   sim.click("TopLaneLeftAdvRollover");
   sim.click("TopLaneLeftAdvRollover");
   sim.click("BallDrain");
@@ -132,14 +143,20 @@ test("simulation never changes exported game definition and shared ports keep ow
   sim.click("ARollover");
   assert.deepEqual(
     sim.colors("ARollover").map((x) => x.color),
+    ["Green", "Red"],
+  );
+  sim.tick(100);
+  assert.deepEqual(
+    sim.colors("ARollover").map((x) => x.color),
     ["White", "Red"],
   );
   assert.equal(JSON.stringify(g), before);
 });
 
-test("BallDrain clears ball lights and restores ramp scoring, retaining ShootAgain", () => {
+test("BallDrain clears ball lights, restores ramp scoring, and consumes ShootAgain", () => {
   const sim = create();
   sim.run("GameStart");
+  sim.click("EntryRampRollover");
   sim.click("Ramp500Rollover");
   sim.click("Ramp500Rollover");
   sim.click("ARollover");
@@ -154,18 +171,18 @@ test("BallDrain clears ball lights and restores ramp scoring, retaining ShootAga
     "CRollover",
     "ERollover",
     "ExtraBallWhenLit",
-    "RampSpecialWhenLit",
-    "Ramp5000WhenLit",
   ])
     assert.equal(sim.get(name), false, name);
   assert.equal(sim.object("Ramp500Rollover").mode, "500");
-  assert.equal(sim.colors("Ramp500Rollover")[0].color, "Lime");
-  assert.equal(sim.get("ShootAgain"), true);
+  assert.equal(sim.colors("Ramp500Rollover")[0].color, "Green");
+  assert.equal(sim.get("ShootAgain"), false);
   assert.equal(sim.get("BallCounter"), 1);
   const score = sim.get("ScoreCounter");
+  assert.equal(sim.get("BallStartScore"), score);
+  sim.click("EntryRampRollover");
+  assert.equal(sim.get("BallCounter"), 1);
   sim.click("Ramp500Rollover");
   assert.equal(sim.get("ScoreCounter"), score + 500);
-  sim.click("EntryRampRollover");
   sim.click("ERollover");
   sim.click("BallDrain");
   assert.equal(sim.get("ERollover"), false);

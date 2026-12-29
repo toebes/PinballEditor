@@ -11,6 +11,13 @@ export function validIdentifier(name) {
 const isObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
+export const playfieldColumns = "ABCDEFGHIJKL";
+export const playfieldRows = 9;
+
+export function isPlayfieldHole(id) {
+  return /^(?:[A-K][1245678]|[ABDFGHIJ][39]|L1)$/.test(id);
+}
+
 // JSON.parse would silently discard an exact duplicate key before validation.
 export function parseGameJson(source) {
   const tokens =
@@ -126,6 +133,18 @@ export function validateGame(game) {
       }
     }
   }
+  if (game.sensorLocations !== undefined) {
+    if (!isObject(game.sensorLocations))
+      add("sensorLocations must be a hole-to-rollover map.");
+    else {
+      for (const [hole, name] of Object.entries(game.sensorLocations)) {
+        if (!isPlayfieldHole(hole)) add(`Unknown playfield hole "${hole}".`);
+        if (!validIdentifier(name)) add(`Hole ${hole} must name a rollover.`);
+        else if (objects.get(name.toLowerCase())?.group !== "Rollovers")
+          add(`Hole ${hole} references undeclared rollover "${name}".`, "warning");
+      }
+    }
+  }
   if (game.bindings !== undefined && !isObject(game.bindings)) {
     add("bindings must be an object.");
     return issues;
@@ -181,5 +200,12 @@ export function renameBindings(game, oldName, newName) {
   for (const binding of game.bindings?.display || []) {
     if (binding.object?.toLowerCase() === oldName.toLowerCase())
       binding.object = newName;
+  }
+}
+
+export function renameSensorLocations(game, oldName, newName) {
+  for (const [hole, name] of Object.entries(game.sensorLocations || {})) {
+    if (name.toLowerCase() === oldName.toLowerCase())
+      game.sensorLocations[hole] = newName;
   }
 }
