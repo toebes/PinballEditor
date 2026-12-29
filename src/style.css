@@ -698,17 +698,6 @@ textarea {
   clip-path: polygon(0 0, 100% 0, 100% 51%, 0 100%);
   content: "";
 }
-.playfield-launch-lane::after {
-  position: absolute;
-  right: 22%;
-  bottom: 4%;
-  width: 56%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 28%, white, #b8c7cf 30%, #53626c 65%, #344551);
-  box-shadow: 0 2px 3px #3e5a70;
-  content: "";
-}
 .playfield-lower {
   position: relative;
   grid-area: 12 / 1 / 13 / 13;
@@ -1124,6 +1113,13 @@ dialog form > .primary {
 .sim-playfield-controls {
   flex: 1 1 280px;
   min-width: 0;
+}
+.sim-playfield-layout .playfield-axis-label {
+  visibility: hidden;
+}
+.sim-game-active,
+.sim-game-active .playfield-hole {
+  cursor: url("./pinball-cursor.png") 16 16, crosshair;
 }
 .sim-playfield-layout .playfield-hole:disabled {
   opacity: 1;

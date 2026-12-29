@@ -5,6 +5,7 @@ export function createSimulatorView(container, getGame, onEdit) {
   let runtime = null;
   let signature = "";
   let visible = false;
+  let started = false;
   let previousTime = performance.now();
   let placedRollovers = new Map();
   const counters = new Map();
@@ -66,6 +67,7 @@ export function createSimulatorView(container, getGame, onEdit) {
   }
   function runAction(name) {
     runtime.run(name);
+    if (keyName(name) === "gamestart") started = true;
     update();
   }
   function triggerRollover(name) {
@@ -74,6 +76,11 @@ export function createSimulatorView(container, getGame, onEdit) {
   }
   function update() {
     if (!runtime) return;
+    board.element.classList.toggle(
+      "sim-game-active",
+      !runtime.error && runtime.active() &&
+        (runtime.objects.has("gameactive") || started),
+    );
     board.updateTouchscreen((name) => {
       const value = runtime.objects.get(keyName(name))?.value;
       if (typeof value === "boolean") return value ? "On" : "Off";
@@ -152,6 +159,7 @@ export function createSimulatorView(container, getGame, onEdit) {
   }
   function load(game) {
     runtime = null;
+    started = false;
     const next = new Simulator(game);
     runtime = next;
     signature = JSON.stringify(game);

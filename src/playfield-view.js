@@ -19,6 +19,7 @@ export function createPlayfieldBoard(onHole) {
 
   function axisLabel(label, row, column) {
     const span = document.createElement("span");
+    span.className = "playfield-axis-label";
     span.textContent = label;
     span.style.gridArea = `${row} / ${column}`;
     span.setAttribute("aria-hidden", "true");
