@@ -15,7 +15,68 @@ export const playfieldColumns = "ABCDEFGHIJKL";
 export const playfieldRows = 9;
 
 export function isPlayfieldHole(id) {
-  return /^(?:[A-K][1245678]|[ABDFGHIJ][39]|L1)$/.test(id);
+  return typeof id === "string" && /^(?:[A-K][1245678]|[ABDFGHIJ][39]|L1)$/.test(id);
+}
+
+const isSensorBinding = (binding) =>
+  binding.kind === "sensor" || binding.kind === "sensorLed";
+
+export function getSensorLocations(game) {
+  const locations = { ...game.sensorLocations };
+  for (const binding of game.bindings?.hardware || []) {
+    if (isSensorBinding(binding) && isPlayfieldHole(binding.location))
+      locations[binding.location] = binding.name;
+  }
+  return locations;
+}
+
+export function migrateSensorLocations(game) {
+  const legacy = game.sensorLocations;
+  if (!legacy || !Object.keys(legacy).length) return;
+  const sensors = (game.bindings?.hardware || []).filter(isSensorBinding);
+  const claimed = new Map(
+    sensors.filter((binding) => binding.location).map(
+      (binding) => [binding.location, binding],
+    ),
+  );
+  const legacyCounts = new Map();
+  for (const name of Object.values(legacy)) {
+    const key = name.toLowerCase();
+    legacyCounts.set(key, (legacyCounts.get(key) || 0) + 1);
+  }
+  for (const [hole, name] of Object.entries(legacy)) {
+    const key = name.toLowerCase();
+    const occupying = claimed.get(hole);
+    if (occupying) {
+      if (String(occupying.name).toLowerCase() === key) delete legacy[hole];
+      continue;
+    }
+    if (legacyCounts.get(key) !== 1) continue;
+    const ports = sensors.filter((binding) => String(binding.name).toLowerCase() === key);
+    if (ports.length !== 1 || ports[0].location) continue;
+    ports[0].location = hole;
+    claimed.set(hole, ports[0]);
+    delete legacy[hole];
+  }
+  if (!Object.keys(legacy).length) delete game.sensorLocations;
+}
+
+export function setPlayfieldLocation(game, hole, name) {
+  if (
+    name !== null &&
+    getSensorLocations(game)[hole]?.toLowerCase() === name.toLowerCase()
+  ) return;
+  for (const binding of game.bindings?.hardware || []) {
+    if (binding.location === hole) delete binding.location;
+  }
+  if (game.sensorLocations) {
+    delete game.sensorLocations[hole];
+    if (!Object.keys(game.sensorLocations).length) delete game.sensorLocations;
+  }
+  if (name !== null) {
+    (game.sensorLocations ||= {})[hole] = name;
+    migrateSensorLocations(game);
+  }
 }
 
 // JSON.parse would silently discard an exact duplicate key before validation.
@@ -77,6 +138,7 @@ export function parseGameJson(source) {
   );
   if (errors.length)
     throw new Error(errors.map((issue) => issue.message).join("\n"));
+  migrateSensorLocations(game);
   return game;
 }
 
@@ -142,6 +204,8 @@ export function validateGame(game) {
         if (!validIdentifier(name)) add(`Hole ${hole} must name a rollover.`);
         else if (objects.get(name.toLowerCase())?.group !== "Rollovers")
           add(`Hole ${hole} references undeclared rollover "${name}".`, "warning");
+        else
+          add(`Hole ${hole} has a legacy placement without a resolved sensor port.`, "warning");
       }
     }
   }
@@ -150,6 +214,7 @@ export function validateGame(game) {
     return issues;
   }
   const ports = new Set();
+  const holes = new Set();
   for (const type of ["hardware", "display", "actions"]) {
     const entries = game.bindings?.[type] ?? [];
     if (!Array.isArray(entries)) {
@@ -169,6 +234,14 @@ export function validateGame(game) {
         ports.add(binding.port);
         if (!objects.has(String(binding.name).toLowerCase()))
           add(`Hardware name “${binding.name}” is undeclared.`);
+        if (Object.hasOwn(binding, "location")) {
+          if (!isSensorBinding(binding)) add("Only sensor hardware bindings may have a location.");
+          if (!isPlayfieldHole(binding.location))
+            add(`Unknown playfield hole "${binding.location}".`);
+          else if (holes.has(binding.location))
+            add(`Playfield hole ${binding.location} is assigned to more than one hardware port.`);
+          else holes.add(binding.location);
+        }
       }
       if (
         type === "display" &&

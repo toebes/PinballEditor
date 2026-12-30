@@ -36,6 +36,7 @@ export function createPlayfieldBoard(onHole) {
       if (!isPlayfieldHole(id)) continue;
       const slot = document.createElement("div");
       slot.className = "playfield-hole-slot";
+      slot.dataset.hole = id;
       slot.style.gridArea = `${row + 2} / ${column + 2}`;
       const button = document.createElement("button");
       button.type = "button";
@@ -66,28 +67,47 @@ export function createPlayfieldBoard(onHole) {
       board.querySelector("h2").textContent = runAction
         ? "Touchscreen"
         : "Touchscreen preview";
-      displayFields = (bindings.display || []).map(({ element, object }) => {
+      displayFields = (bindings.display || []).map((binding, index) => {
+        const { element, object } = binding;
         const field = document.createElement("div");
+        field.dataset.displayIndex = index;
         const label = document.createElement("dt");
         const value = document.createElement("dd");
         label.textContent = screenLabel(element || object);
+        field.title = String(object ?? "");
         field.append(label, value);
-        return { field, value, object };
+        return { field, value, object, binding };
       });
-      actionButtons = (bindings.actions || []).map((binding) => {
+      actionButtons = (bindings.actions || []).map((binding, index) => {
+        const item = document.createElement("span");
+        item.dataset.actionIndex = index;
         const button = document.createElement("button");
         button.type = "button";
         const name = String(binding.activate || binding.element || "Action");
         button.textContent =
           name.toLowerCase() === "gamestart" ? "Start Game" : screenLabel(name);
         if (runAction) button.onclick = () => runAction(binding.activate);
-        return { button, binding };
+        item.append(button);
+        return { item, button, binding };
       });
       display.replaceChildren(...displayFields.map(({ field }) => field));
-      actions.replaceChildren(...actionButtons.map(({ button }) => button));
+      actions.replaceChildren(...actionButtons.map(({ item }) => item));
       display.hidden = !displayFields.length;
       actions.hidden = !actionButtons.length;
       emptyScreen.hidden = !display.hidden || !actions.hidden;
+    },
+    touchscreenItem(target) {
+      const field = target.closest("[data-display-index]");
+      if (field) {
+        const index = Number(field.dataset.displayIndex);
+        return { kind: "display", index, binding: displayFields[index].binding };
+      }
+      const action = target.closest("[data-action-index]");
+      if (action) {
+        const index = Number(action.dataset.actionIndex);
+        return { kind: "action", binding: actionButtons[index].binding };
+      }
+      return null;
     },
     updateTouchscreen(readValue, canRun = () => false) {
       for (const { object, value } of displayFields)

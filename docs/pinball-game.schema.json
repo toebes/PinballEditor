@@ -50,9 +50,9 @@
     },
     "sensorLocations": {
       "type": "object",
-      "description": "Optional playfield hole IDs mapped to logical rollover names. Multiple holes may reference the same rollover.",
+      "description": "Legacy hole-to-rollover map. The editor preserves unresolved entries until a hardware port is chosen.",
       "propertyNames": {
-        "pattern": "^(?:[A-K][1245678]|[ABDFGHIJ][39]|L1)$"
+        "$ref": "#/$defs/playfieldHole"
       },
       "additionalProperties": {
         "$ref": "#/$defs/identifier"
@@ -70,6 +70,10 @@
   },
   "additionalProperties": true,
   "$defs": {
+    "playfieldHole": {
+      "type": "string",
+      "pattern": "^(?:[A-K][1245678]|[ABDFGHIJ][39]|L1)$"
+    },
     "identifier": {
       "type": "string",
       "pattern": "^(?!(?:[iI][fF]|[eE][lL][sS][eE]|[oO][nN]|[oO][fF][fF])$)[A-Za-z_][A-Za-z0-9_]*$"
@@ -96,6 +100,10 @@
           "const": "ballArrival",
           "description": "Transition from no ball to ball present. Rearm after departure.",
           "default": "ballArrival"
+        },
+        "location": {
+          "$ref": "#/$defs/playfieldHole",
+          "description": "Optional playfield hole for this sensor port. A hole may belong to only one hardware binding."
         },
         "name": {
           "$ref": "#/$defs/identifier"
@@ -132,7 +140,8 @@
           },
           "then": {
             "properties": {
-              "activation": false
+              "activation": false,
+              "location": false
             }
           }
         }

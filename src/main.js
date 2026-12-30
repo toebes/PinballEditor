@@ -14,10 +14,13 @@ import {
 } from "./blocks.js";
 import {
   emptyGame,
+  getSensorLocations,
   isPlayfieldHole,
+  migrateSensorLocations,
   parseGameJson,
   renameBindings,
   renameSensorLocations,
+  setPlayfieldLocation,
   validIdentifier,
   validateGame,
 } from "./model.js";
@@ -69,7 +72,16 @@ const workspace = Blockly.inject("canvas", {
 const simulatorView = createSimulatorView(
   $("simulator-view"),
   checkedGame,
-  (name, kind) => {
+  (name, kind, followSensor = false) => {
+    if (followSensor && currentView !== "split") return;
+    if (kind === "Counter") {
+      const index = (base.Counters || []).findIndex(
+        (counter) => counter.toLowerCase() === name.toLowerCase(),
+      );
+      if (index >= 0) editCounter(index);
+      else toast("No counter found for " + name);
+      return;
+    }
     const wanted = kind === "Behavior" ? "on-" + name : name;
     const root = workspace
       .getTopBlocks(false)
@@ -84,18 +96,54 @@ const simulatorView = createSimulatorView(
     }
     selectRoot(root);
   },
+  (hole, name, previousName) => {
+    const locations = getSensorLocations(base);
+    if (locations[hole] !== previousName) {
+      toast("This placement changed. Reset the simulation to reload it.");
+      return false;
+    }
+    if (name !== null) {
+      const key = name.toLowerCase();
+      const exists = workspace.getBlocksByType("pb_rollover", false).some(
+        (root) => root.getFieldValue("NAME").toLowerCase() === key,
+      );
+      const assigned = Object.values(locations).some(
+        (location) => location.toLowerCase() === key,
+      );
+      if (!exists || assigned) {
+        toast("This rollover is no longer available. Reset the simulation to reload.");
+        return false;
+      }
+    }
+    setSensorLocation(hole, name);
+    queueMicrotask(refresh);
+    return true;
+  },
+  (index, binding) => {
+    const displays = base.bindings?.display;
+    if (JSON.stringify(displays?.[index]) !== JSON.stringify(binding)) {
+      toast("This display binding changed. Reset the simulation to reload it.");
+      return false;
+    }
+    displays.splice(index, 1);
+    hasChanges = true;
+    queueMicrotask(refresh);
+    return true;
+  },
 );
 const playfieldView = createPlayfieldView($("playfield-view"), (hole, name) => {
-  base.sensorLocations ||= {};
-  if (name === null) delete base.sensorLocations[hole];
-  else base.sensorLocations[hole] = name;
-  hasChanges = true;
+  setSensorLocation(hole, name);
   refresh();
 });
 
+function setSensorLocation(hole, name) {
+  setPlayfieldLocation(base, hole, name);
+  hasChanges = true;
+}
+
 function updatePlayfield() {
   playfieldView.update(
-    base.sensorLocations || {},
+    getSensorLocations(base),
     workspace.getBlocksByType("pb_rollover", false).map((root) =>
       root.getFieldValue("NAME")
     ),
@@ -134,8 +182,8 @@ function collect() {
   game.name = $("game-name").value;
   return game;
 }
-function checkedGame() {
-  if (sourceDirty)
+function checkedGame(allowSourceDraft = false) {
+  if (sourceDirty && !allowSourceDraft)
     throw new Error("Apply your handler source edits before exporting.");
   const game = collect();
   const errors = validateGame(game).filter(
@@ -328,7 +376,7 @@ function updateInspector() {
   if (selected?.isDisposed()) selected = null;
   $("inspector-empty").hidden = !!selected;
   $("inspector-content").hidden = !selected;
-  if (!selected) return;
+  if (!selected || sourceDirty) return;
   const name = selected.getFieldValue("NAME");
   const indicator = selected.type === "pb_indicator";
   $("selected-type").textContent = rootTypes[selected.type].toUpperCase();
@@ -440,12 +488,13 @@ function switchView(view) {
     toast("Apply or discard the edits in this view first.");
     return;
   }
-  if (view !== "blocks" && sourceDirty) {
+  if (view !== "blocks" && view !== "split" && sourceDirty) {
     toast("Apply your handler source edits first.");
     return;
   }
   try {
-    if (view === "simulator" || view === "split") simulatorView.enter();
+    if (view === "simulator") simulatorView.enter();
+    if (view === "split") simulatorView.enter(checkedGame(true));
     if (view === "json")
       $("json-source").value = JSON.stringify(collect(), null, 2);
     if (view === "bindings")
@@ -510,15 +559,14 @@ workspace.addChangeListener((event) => {
     const root =
       rootOf(workspace.getBlockById(event.newElementId)) ||
       workspace.getBlockById(focusedId);
+    if (sourceDirty && selected?.id !== root?.id) return;
     if (root) {
       focusedId = root.id;
       focusCanvas();
     }
-    if (!sourceDirty || selected?.id === root?.id) {
-      selected = root;
-      updateInspector();
-      renderExplorer();
-    }
+    selected = root;
+    updateInspector();
+    renderExplorer();
     return;
   }
   if (event.isUiEvent) return;
@@ -701,17 +749,13 @@ $("apply-bindings").onclick = () => {
         $("bindings-source").value +
         "}",
     );
-    const bindings = parsed.bindings;
-    game.bindings = bindings;
-    const errors = validateGame(game).filter(
-      (issue) => issue.severity === "error",
-    );
-    if (errors.length)
-      throw new Error(errors.map((issue) => issue.message).join("\n"));
-    base.bindings = bindings;
+    base.bindings = parsed.bindings;
+    if (parsed.sensorLocations) base.sensorLocations = parsed.sensorLocations;
+    else delete base.sensorLocations;
     viewDirty = false;
     hasChanges = true;
     refresh();
+    switchView("bindings");
     toast("Bindings updated");
   } catch (error) {
     toast(error.message);
@@ -846,16 +890,20 @@ window.addEventListener("beforeunload", (event) => {
 new ResizeObserver(() => Blockly.svgResize(workspace)).observe($("canvas"));
 
 function migrateDraftSensorLocations(game) {
-  if (Object.hasOwn(game, "sensorLocations")) return;
+  const key = "pinball-studio-playfield-v1:" + game.name.trim();
+  const marker = key + ":migrated";
   try {
-    const legacy = localStorage.getItem(
-      "pinball-studio-playfield-v1:" + game.name.trim(),
-    );
+    if (localStorage.getItem(marker)) return;
+    const legacy = localStorage.getItem(key);
     if (!legacy) return;
-    const locations = Object.entries(JSON.parse(legacy)).filter(
-      ([hole, name]) => isPlayfieldHole(hole) && validIdentifier(name),
-    );
-    game.sensorLocations = Object.fromEntries(locations);
+    if (!Object.hasOwn(game, "sensorLocations") && !Object.keys(getSensorLocations(game)).length) {
+      const locations = Object.entries(JSON.parse(legacy)).filter(
+        ([hole, name]) => isPlayfieldHole(hole) && validIdentifier(name),
+      );
+      game.sensorLocations = Object.fromEntries(locations);
+      migrateSensorLocations(game);
+    }
+    return marker;
   } catch {
     toast("Could not load earlier browser-only sensor locations.");
   }
@@ -865,8 +913,16 @@ async function initialize() {
   try {
     const draft = localStorage.getItem(storageKey);
     const game = draft ? parseGameJson(draft) : await sampleGame();
-    if (draft) migrateDraftSensorLocations(game);
+    const marker = draft && migrateDraftSensorLocations(game);
     replaceGame(game);
+    if (marker) {
+      try {
+        if (localStorage.getItem(storageKey) === JSON.stringify(collect()))
+          localStorage.setItem(marker, "1");
+      } catch {
+        toast("Could not mark earlier browser-only sensor locations as migrated.");
+      }
+    }
   } catch (error) {
     replaceGame(emptyGame());
     toast(error.message);

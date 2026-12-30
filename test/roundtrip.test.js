@@ -8,7 +8,14 @@ import {
   bodySource,
   setBody,
 } from "../src/blocks.js";
-import { parseGameJson, renameSensorLocations, validateGame } from "../src/model.js";
+import {
+  getSensorLocations,
+  parseGameJson,
+  renameBindings,
+  renameSensorLocations,
+  setPlayfieldLocation,
+  validateGame,
+} from "../src/model.js";
 import { parseProgram, printProgram } from "../src/language.js";
 
 const redBaron = JSON.parse(
@@ -104,6 +111,61 @@ test("sensor locations validate hole IDs, names, and duplicate keys", () => {
   const missing = { ...game, sensorLocations: { A1: "Lane" } };
   assert.equal(validateGame(missing)[0].severity, "warning");
   assert.equal(parseGameJson(JSON.stringify(missing)).sensorLocations.A1, "Lane");
+});
+
+test("uniquely matched legacy locations migrate to sensor hardware ports", () => {
+  const game = parseGameJson(JSON.stringify({
+    name: "Playfield",
+    formatVersion: 1,
+    Rollovers: { Lane: "" },
+    sensorLocations: { L1: "lane" },
+    bindings: { hardware: [
+      { name: "Lane", port: 0, kind: "led" },
+      { name: "Lane", port: 3, kind: "sensorLed", extra: "keep" },
+    ] },
+  }));
+  assert.equal(game.sensorLocations, undefined);
+  assert.equal(game.bindings.hardware[0].location, undefined);
+  assert.equal(game.bindings.hardware[1].location, "L1");
+  assert.equal(game.bindings.hardware[1].extra, "keep");
+  game.Rollovers = { Entry: game.Rollovers.Lane };
+  renameBindings(game, "Lane", "Entry");
+  assert.deepEqual(getSensorLocations(game), { L1: "Entry" });
+  setPlayfieldLocation(game, "L1", null);
+  setPlayfieldLocation(game, "A1", "Entry");
+  const reopened = parseGameJson(JSON.stringify(game));
+  assert.equal(reopened.bindings.hardware[1].location, "A1");
+  assert.equal(reopened.sensorLocations, undefined);
+});
+
+test("ambiguous legacy locations survive until a sensor port is chosen", () => {
+  const game = {
+    name: "Playfield",
+    formatVersion: 1,
+    Rollovers: { Lane: "", Spare: "", Unwired: "" },
+    sensorLocations: { A1: "Lane", A2: "Spare", A3: "Spare", A4: "Unwired" },
+    bindings: { hardware: [
+      { name: "Lane", port: 0, kind: "sensor" },
+      { name: "Lane", port: 1, kind: "sensor" },
+      { name: "Spare", port: 2, kind: "sensor" },
+    ] },
+  };
+  const unresolved = parseGameJson(JSON.stringify(game));
+  assert.deepEqual(getSensorLocations(unresolved), game.sensorLocations);
+  assert.ok(unresolved.bindings.hardware.every((binding) => !binding.location));
+  unresolved.bindings.hardware[1].location = "A1";
+  const resolved = parseGameJson(JSON.stringify(unresolved));
+  assert.equal(resolved.sensorLocations.A1, undefined);
+  assert.equal(getSensorLocations(resolved).A1, "Lane");
+  setPlayfieldLocation(resolved, "A1", "Lane");
+  assert.equal(resolved.bindings.hardware[1].location, "A1");
+  resolved.bindings.hardware[0].location = "A1";
+  assert.throws(() => parseGameJson(JSON.stringify(resolved)), /more than one hardware port/);
+  resolved.bindings.hardware[0].location = "L2";
+  assert.throws(() => parseGameJson(JSON.stringify(resolved)), /Unknown playfield hole/);
+  resolved.bindings.hardware[0].location = "A5";
+  resolved.bindings.hardware[0].kind = "led";
+  assert.throws(() => parseGameJson(JSON.stringify(resolved)), /Only sensor hardware bindings/);
 });
 
 test("unrecognized imported syntax is preserved as source and remains editable", () => {

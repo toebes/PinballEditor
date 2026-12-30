@@ -839,6 +839,14 @@ textarea {
 .playfield-hole[aria-pressed="true"] {
   border-color: #204d83;
 }
+.playfield-holes:not(.sim-game-active) .playfield-hole-slot:hover > .playfield-hole:not(.assigned),
+.playfield-holes:not(.sim-game-active) .playfield-hole:not(.assigned):is([aria-pressed="true"], :focus-visible) {
+  border: 2px solid #38251f;
+}
+.playfield-holes:not(.sim-game-active) .playfield-hole:not(.assigned):focus-visible {
+  outline: 1px solid #52372f;
+  outline-offset: 0;
+}
 .playfield-assignment {
   display: grid;
   gap: 10px;
@@ -1121,9 +1129,45 @@ dialog form > .primary {
 .sim-game-active .playfield-hole {
   cursor: url("./pinball-cursor.png") 16 16, crosshair;
 }
+.sim-game-active .playfield-touchscreen,
+.sim-game-active .playfield-touchscreen button {
+  cursor: default;
+}
 .sim-playfield-layout .playfield-hole:disabled {
   opacity: 1;
   pointer-events: none;
+}
+.sim-playfield-layout .playfield-screen-actions button:disabled {
+  pointer-events: none;
+}
+.sim-field-menu {
+  inset: auto;
+  margin: 0;
+  max-width: min(280px, calc(100vw - 12px));
+  max-height: min(380px, calc(100vh - 12px));
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: #334656;
+  box-shadow: 0 5px 18px #18212c26;
+  font-size: 13px;
+}
+.sim-field-menu :is(strong, button, summary, span) {
+  display: block;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+}
+.sim-field-menu button {
+  width: 100%;
+  border: 0;
+  text-align: left;
+  font-size: inherit;
+}
+.sim-field-menu summary {
+  cursor: pointer;
+  display: list-item;
 }
 .sim-heading {
   display: flex;
@@ -1176,13 +1220,11 @@ dialog form > .primary {
   font-size: 12px;
   overflow: hidden;
 }
-.sim-counter input {
+.sim-counter-value {
   display: block;
-  width: 100%;
   margin-top: 8px;
   font: 24px var(--mono);
-  padding: 2px;
-  border: 0;
+  overflow-wrap: anywhere;
 }
 .sim-lights {
   display: grid;
@@ -1278,10 +1320,6 @@ dialog form > .primary {
 }
 .sim-actions button {
   text-align: left;
-}
-.sim-actions .primary .sim-location {
-  color: #fff;
-  background: #ffffff20;
 }
 
 .sim-light:disabled {
