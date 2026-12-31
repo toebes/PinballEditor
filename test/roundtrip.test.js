@@ -303,6 +303,7 @@ test("friendly blocks retain references and edits across workspace serialization
     loadGame(workspace, redBaron);
     assert.equal(workspace.getBlocksByType("pb_call").length, 0);
     assert.equal(workspace.getBlocksByType("pb_value_call").length, 0);
+    assert.ok(workspace.getBlocksByType("pb_friendly_get").length >= 2);
     const root = workspace
       .getBlocksByType("pb_behavior")
       .find((block) => block.getFieldValue("NAME") === "on-ReplayAward");

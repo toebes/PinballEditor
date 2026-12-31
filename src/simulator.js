@@ -20,6 +20,7 @@ export class Simulator {
     this.pending = null;
     this.detectedUntil = new Map();
     this.error = "";
+    this.arrivalTimes = new Map();
     for (const name of game.Counters || [])
       this.objects.set(key(name), {
         name,
@@ -322,7 +323,17 @@ export class Simulator {
       this.drive(p.iterator);
     }
   }
-  click(name) {
+  click(name, physicalPort = null) {
+    const rollover = this.handlers.has("rollover:" + key(name));
+    const mappedPort = (this.game.bindings?.hardware || []).find(
+      (binding) => key(binding.name) === key(name) && binding.kind !== "led",
+    )?.port;
+    const input = physicalPort ?? mappedPort ?? key(name);
+    const previous = this.arrivalTimes.get(input);
+    if (rollover && previous !== undefined && this.time - previous < 100) {
+      this.note(`${name}: ignored within 100 ms`);
+      return;
+    }
     this.perform(
       function* () {
         this.finishBonus();
@@ -332,6 +343,7 @@ export class Simulator {
             this.note(`${name}: ignored while game inactive`);
             return;
           }
+          this.arrivalTimes.set(input, this.time);
           this.note(`${name}: arrival`);
           yield* this.statements(this.handlers.get("rollover:" + key(name)));
         } else {
@@ -343,6 +355,10 @@ export class Simulator {
     );
   }
   run(name) {
+    const start = (this.game.bindings?.actions || []).find(
+      (binding) => binding.element === "startButton",
+    )?.activate || "GameStart";
+    if (key(name) === key(start)) this.arrivalTimes.clear();
     this.perform(
       function* () {
         this.finishBonus();
