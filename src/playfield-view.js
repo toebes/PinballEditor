@@ -118,7 +118,17 @@ export function createPlayfieldBoard(onHole) {
   };
 }
 
-export function createPlayfieldView(container, onPlacementChange) {
+export function showPlayfieldMenu(menu, event, target) {
+  menu.showPopover();
+  const anchor = target?.getBoundingClientRect();
+  const x = event.clientX || anchor?.left || 0;
+  const y = event.clientY || anchor?.bottom || 0;
+  menu.style.left = `${Math.max(0, Math.min(x, window.innerWidth - menu.offsetWidth))}px`;
+  menu.style.top = `${Math.max(0, Math.min(y, window.innerHeight - menu.offsetHeight))}px`;
+  menu.querySelector("button:enabled, summary")?.focus();
+}
+
+export function createPlayfieldView(container, onPlacementChange, onCreate) {
   const form = container.querySelector("#playfield-assignment");
   const heading = container.querySelector("#playfield-selected");
   const picker = container.querySelector("#playfield-rollover");
@@ -127,6 +137,7 @@ export function createPlayfieldView(container, onPlacementChange) {
   const status = container.querySelector("#playfield-status");
   let selectedHole = null;
   let rollovers = [];
+  let indicatorNames = new Set();
   let availableRollovers = [];
   let placements = {};
   const board = createPlayfieldBoard((id) => {
@@ -134,6 +145,40 @@ export function createPlayfieldView(container, onPlacementChange) {
     render();
   });
   container.prepend(board.element);
+  const menu = document.createElement("div");
+  menu.className = "playfield-menu";
+  menu.setAttribute("popover", "auto");
+  menu.setAttribute("aria-label", "Playfield actions");
+  container.append(menu);
+  function createButton(label, options) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.onclick = () => {
+      menu.hidePopover();
+      onCreate(options);
+    };
+    return button;
+  }
+  board.element.oncontextmenu = (event) => {
+    if (event.target.closest(".playfield-touchscreen")) {
+      event.preventDefault();
+      menu.replaceChildren(createButton("Create indicator…", { kind: "Indicator", backbox: true }));
+      showPlayfieldMenu(menu, event, event.target);
+      return;
+    }
+    const slot = event.target.closest("[data-hole]");
+    const hole = slot?.dataset.hole;
+    if (!hole || placements[hole]) return;
+    event.preventDefault();
+    selectedHole = hole;
+    render();
+    menu.replaceChildren(
+      createButton("New rollover…", { kind: "Rollover", hole }),
+      createButton("Create indicator…", { kind: "Indicator", hole }),
+    );
+    showPlayfieldMenu(menu, event, slot);
+  };
 
   function render() {
     board.setLocations(placements, selectedHole);
@@ -160,10 +205,12 @@ export function createPlayfieldView(container, onPlacementChange) {
     if (current)
       status.textContent = picker.value
         ? `Assigned to ${current}`
-        : `Missing rollover: ${current}`;
+        : indicatorNames.has(current.toLowerCase())
+          ? `Indicator: ${current}`
+          : `Missing rollover: ${current}`;
     else if (!selectedHole) status.textContent = "";
     else if (!rollovers.length)
-      status.textContent = "Add a rollover in Blocks to assign this hole.";
+      status.textContent = "Right-click this hole to add a rollover.";
     else if (!availableRollovers.length)
       status.textContent = "All rollovers are already assigned.";
     else status.textContent = "Unassigned";
@@ -183,9 +230,10 @@ export function createPlayfieldView(container, onPlacementChange) {
   };
 
   return {
-    update(locations, names, bindings, counters) {
+    update(locations, names, bindings, counters, indicators = []) {
       placements = locations;
       rollovers = names;
+      indicatorNames = new Set(indicators.map((name) => name.toLowerCase()));
       render();
       board.setTouchscreen(bindings);
       const counterNames = new Set(counters.map((name) => name.toLowerCase()));

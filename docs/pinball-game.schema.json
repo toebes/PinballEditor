@@ -13,6 +13,12 @@
     "formatVersion": {
       "const": 1
     },
+    "hardwarePortCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Optional number of available global hardware ports, starting at zero. The editor offers 18 ports for new rollovers and playfield indicators when the property is omitted."
+    },
     "Counters": {
       "type": "array",
       "items": {
@@ -103,7 +109,7 @@
         },
         "location": {
           "$ref": "#/$defs/playfieldHole",
-          "description": "Optional playfield hole for this sensor port. A hole may belong to only one hardware binding."
+          "description": "Optional playfield hole for this sensor or LED port. A hole may belong to only one hardware binding."
         },
         "name": {
           "$ref": "#/$defs/identifier"
@@ -140,8 +146,7 @@
           },
           "then": {
             "properties": {
-              "activation": false,
-              "location": false
+              "activation": false
             }
           }
         }

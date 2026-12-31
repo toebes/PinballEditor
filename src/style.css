@@ -589,6 +589,84 @@ textarea {
   white-space: pre;
   min-height: 100px;
 }
+.binding-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bindings-view h2,
+.binding-section-header h3 {
+  margin: 0;
+}
+.bindings-view h2 {
+  font-size: 18px;
+}
+#bindings-form {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 6px;
+}
+#bindings-form section + section {
+  margin-top: 22px;
+}
+.binding-section-header {
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.binding-section-header h3 {
+  font-size: 14px;
+  margin-right: auto;
+}
+.binding-port-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.binding-port-count input {
+  width: 8ch;
+}
+.binding-port-message {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #e9eef8;
+  font-size: 13px;
+}
+.binding-port-message:empty {
+  display: none;
+}
+.binding-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+}
+.binding-table :is(th, td) {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-size: 13px;
+}
+.binding-table th {
+  background: #eef2f7;
+}
+.binding-table :is(input, select) {
+  display: block;
+  width: 100%;
+  min-width: 64px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.binding-table button {
+  padding: 6px 9px;
+  font-size: 12px;
+}
+.binding-table :is(th, td):last-child {
+  width: 1%;
+}
 .playfield-view {
   display: flex;
   flex: 1;
@@ -806,10 +884,10 @@ textarea {
   width: 100%;
   aspect-ratio: 1;
 }
-.playfield-hole-slot[data-rollover]:has(> .playfield-hole:is(:hover, :focus-visible)) {
+.playfield-hole-slot[data-rollover]:is(:hover, :focus-within) {
   z-index: 2;
 }
-.playfield-hole-slot[data-rollover]:has(> .playfield-hole:is(:hover, :focus-visible))::after {
+.playfield-hole-slot[data-rollover]:is(:hover, :focus-within)::after {
   position: absolute;
   bottom: 100%;
   left: 50%;
@@ -1140,7 +1218,7 @@ dialog form > .primary {
 .sim-playfield-layout .playfield-screen-actions button:disabled {
   pointer-events: none;
 }
-.sim-field-menu {
+.playfield-menu {
   inset: auto;
   margin: 0;
   max-width: min(280px, calc(100vw - 12px));
@@ -1154,18 +1232,18 @@ dialog form > .primary {
   box-shadow: 0 5px 18px #18212c26;
   font-size: 13px;
 }
-.sim-field-menu :is(strong, button, summary, span) {
+.playfield-menu :is(strong, button, summary, span) {
   display: block;
   padding: 6px 8px;
   overflow-wrap: anywhere;
 }
-.sim-field-menu button {
+.playfield-menu button {
   width: 100%;
   border: 0;
   text-align: left;
   font-size: inherit;
 }
-.sim-field-menu summary {
+.playfield-menu summary {
   cursor: pointer;
   display: list-item;
 }
@@ -1207,18 +1285,20 @@ dialog form > .primary {
   letter-spacing: 1px;
   margin: 24px 0 12px;
 }
-.sim-counters {
+.sim-counters,
+.sim-lights {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 155px), 1fr));
+  grid-auto-rows: 82px;
+  gap: 12px;
 }
 .sim-counter {
   background: white;
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 12px;
+  padding: 8px 12px;
   font-size: 12px;
-  overflow: hidden;
+  overflow: auto;
 }
 .sim-counter-value {
   display: block;
@@ -1226,22 +1306,30 @@ dialog form > .primary {
   font: 24px var(--mono);
   overflow-wrap: anywhere;
 }
-.sim-lights {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
-  gap: 12px;
-}
 .sim-light {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 18px 10px;
+  gap: 3px;
+  padding: 7px 10px 3px;
   min-width: 0;
+  overflow: auto;
 }
-.sim-light strong {
+.sim-light > * {
+  flex-shrink: 0;
+}
+.sim-item-name {
+  color: #263643;
   font-size: 12px;
+  font-weight: 400;
+  line-height: normal;
   overflow-wrap: anywhere;
+}
+.sim-light .sim-item-name {
+  align-self: stretch;
+  min-height: 18px;
+  padding-right: 26px;
+  text-align: left;
 }
 .sim-lamps {
   display: flex;
@@ -1251,23 +1339,14 @@ dialog form > .primary {
 }
 .sim-lamp {
   display: block;
-  width: 44px;
-  height: 44px;
+  width: var(--sim-lamp-diameter, 24px);
+  height: var(--sim-lamp-diameter, 24px);
   border: 3px solid #abb9cb;
   border-radius: 50%;
   box-shadow: inset 0 2px 6px #0003;
 }
 .sim-light[aria-pressed="true"] {
   border-color: #758db9;
-}
-.sim-light-kind {
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 400;
-}
-.sim-light-state {
-  font: 11px var(--mono);
-  color: #657488;
 }
 .simulator-view details {
   margin-top: 22px;
@@ -1279,16 +1358,8 @@ dialog form > .primary {
   padding-left: 20px;
 }
 
-.shell.simulating {
-  grid-template-columns: 246px minmax(350px, 1fr);
-}
-.shell.simulating .inspector {
-  display: none;
-}
-@media (max-width: 850px) {
-  .shell.simulating {
-    grid-template-columns: 190px minmax(350px, 1fr);
-  }
+.shell:not(.blocks-view) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .sim-locations {
@@ -1296,6 +1367,9 @@ dialog form > .primary {
   flex-direction: column;
   gap: 4px;
   margin-top: 5px;
+}
+.sim-light .sim-locations {
+  margin-top: 0;
 }
 .sim-location {
   display: block;
@@ -1332,6 +1406,7 @@ dialog form > .primary {
 }
 
 .sim-light-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1339,8 +1414,7 @@ dialog form > .primary {
 .sim-light-card .sim-light {
   width: 100%;
   flex: 1;
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
+  min-height: 0;
 }
 .sim-edit-blocks {
   font-size: 11px;
@@ -1348,9 +1422,16 @@ dialog form > .primary {
   padding: 7px 10px;
 }
 .sim-light-card .sim-edit-blocks {
-  border-top: 0;
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
 }
 .sim-action-card {
   display: flex;
@@ -1395,8 +1476,8 @@ dialog form > .primary {
 .split-view .editor-toolbar {
   padding: 0 10px;
 }
-.split-view .sim-lights {
-  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+.split-view :is(.sim-counters, .sim-lights) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 135px), 1fr));
 }
 .sim-changed {
   background: #fff1cf;

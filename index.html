@@ -27,7 +27,7 @@
       </div>
       <input id="file" type="file" accept=".json,application/json" hidden />
     </header>
-    <main class="shell">
+    <main class="shell blocks-view">
       <aside class="explorer">
         <div class="panel-heading">
           <h1>Game objects</h1>
@@ -91,15 +91,13 @@
               ><button id="apply-json" class="primary">Apply JSON</button>
             </div>
           </section>
-          <section id="bindings-view" class="text-view" hidden>
-            <label for="bindings-source">Hardware & touchscreen bindings</label
-            ><textarea id="bindings-source" spellcheck="false"></textarea>
+          <section id="bindings-view" class="text-view bindings-view" hidden>
+            <h2>Bindings</h2>
+            <form id="bindings-form" aria-label="Visual bindings editor"></form>
             <div class="text-actions">
-              <span>Global ports start at 0. Shared names are supported.</span
-              ><button id="discard-bindings">Discard edits</button
-              ><button id="apply-bindings" class="primary">
-                Apply bindings
-              </button>
+              <span>Global ports start at 0.</span>
+              <button id="discard-bindings">Discard edits</button>
+              <button id="apply-bindings" class="primary">Apply bindings</button>
             </div>
           </section>
           <section id="playfield-view" class="playfield-view" aria-label="Playfield sensor placement" hidden>
@@ -192,6 +190,14 @@
           autocomplete="off"
           placeholder="ExtraBallWhenLit"
         />
+        <div id="object-port-field" hidden>
+          <label for="object-port">Hardware port</label>
+          <select id="object-port" disabled required></select>
+        </div>
+        <div id="object-display-field" hidden>
+          <label for="object-display">Backbox display element</label>
+          <input id="object-display" placeholder="Uses the indicator name if blank" disabled />
+        </div>
         <p id="add-error" class="error-text" role="alert"></p>
         <button type="button" id="delete-counter" class="danger-quiet" hidden>
           Delete counter</button

@@ -1,8 +1,10 @@
 import { Simulator } from "./simulator.js";
-import { createPlayfieldBoard } from "./playfield-view.js";
+import { createPlayfieldBoard, showPlayfieldMenu } from "./playfield-view.js";
 import { getSensorLocations, setPlayfieldLocation } from "./model.js";
 
-export function createSimulatorView(container, getGame, onEdit, onPlacementChange, onUnplaceDisplay) {
+export function createSimulatorView(
+  container, getGame, onEdit, onPlacementChange, onUnplaceDisplay, onCreate,
+) {
   let runtime = null;
   let signature = "";
   let visible = false;
@@ -40,7 +42,8 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
   );
   changed.hidden = true;
   const counterGrid = element("div", undefined, "sim-counters");
-  const lightGrid = element("div", undefined, "sim-lights");
+  const indicatorGrid = element("div", undefined, "sim-lights");
+  const rolloverGrid = element("div", undefined, "sim-lights");
   const logs = element("ol", undefined, "sim-log");
   const details = element("details");
   details.append(element("summary", "Recent events"), logs);
@@ -50,7 +53,7 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
     triggerRollover(rollover);
     onEdit(rollover, "Rollover", true);
   });
-  const menu = element("div", undefined, "sim-field-menu");
+  const menu = element("div", undefined, "playfield-menu");
   menu.setAttribute("popover", "auto");
   menu.setAttribute("role", "group");
   menu.setAttribute("aria-label", "Playfield actions");
@@ -58,13 +61,21 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
   const controls = element("div", undefined, "sim-playfield-controls");
   const counterSection = element("section");
   counterSection.append(element("h3", "Unplaced counters"), counterGrid);
-  const lightSection = element("section");
-  lightSection.append(element("h3", "Unplaced rollovers & indicators"), lightGrid);
-  controls.append(counterSection, lightSection);
+  const indicatorSection = element("section");
+  indicatorSection.append(element("h3", "Unplaced indicators"), indicatorGrid);
+  const rolloverSection = element("section");
+  rolloverSection.append(element("h3", "Unplaced rollovers"), rolloverGrid);
+  controls.append(counterSection, indicatorSection, rolloverSection);
   const diagnostics = element("div");
   diagnostics.append(actionBar, details);
   layout.append(board.element, controls);
   container.append(header, status, changed, layout, diagnostics, menu);
+  const referenceHole = board.holes.values().next().value;
+  const holeSizeObserver = new ResizeObserver(() => {
+    const { width } = referenceHole.getBoundingClientRect();
+    if (width > 0) controls.style.setProperty("--sim-lamp-diameter", `${width}px`);
+  });
+  holeSizeObserver.observe(referenceHole, { box: "border-box" });
 
   function menuButton(label, action, disabled = false) {
     const button = element("button", label);
@@ -106,29 +117,20 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
     updateUnplacedControls();
     update();
   }
-  function showFieldMenu(event, target) {
-    menu.showPopover();
-    const anchor = target?.getBoundingClientRect();
-    const x = event.clientX || anchor?.left || 0;
-    const y = event.clientY || anchor?.bottom || 0;
-    menu.style.left = `${Math.max(0, Math.min(x, window.innerWidth - menu.offsetWidth))}px`;
-    menu.style.top = `${Math.max(0, Math.min(y, window.innerHeight - menu.offsetHeight))}px`;
-    menu.querySelector("button:enabled, summary")?.focus();
-  }
   board.element.oncontextmenu = (event) => {
     if (!runtime) return;
     if (event.target.closest(".playfield-touchscreen")) {
       const item = board.touchscreenItem(event.target);
-      if (!item) return;
       event.preventDefault();
       menu.replaceChildren();
-      const { binding } = item;
-      if (item.kind === "action") {
+      if (item?.kind === "action") {
+        const { binding } = item;
         menu.append(
           menuButton("Run action", () => runAction(binding.activate), !canRunAction(binding)),
           menuButton("Open Blocks", () => onEdit(binding.activate, "Behavior")),
         );
-      } else {
+      } else if (item) {
+        const { binding } = item;
         const object = runtime.objects.get(keyName(binding.object));
         if (object?.kind === "counter")
           menu.append(menuButton("Edit counter", () => onEdit(object.name, "Counter")));
@@ -140,7 +142,10 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
         }
         menu.append(menuButton("Unplace from backbox", () => unplaceDisplay(item.index, binding)));
       }
-      showFieldMenu(event, event.target);
+      menu.append(menuButton("Create indicator…", () =>
+        onCreate({ kind: "Indicator", backbox: true }),
+      ));
+      showPlayfieldMenu(menu, event, event.target);
       return;
     }
     event.preventDefault();
@@ -171,12 +176,13 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
       const unplaced = Object.keys(runtime.game.Rollovers || {}).filter(
         (item) => !placedNames.has(item),
       );
-      if (hole && unplaced.length) {
+      if (hole) {
         const group = element("details");
         group.open = true;
-        group.append(element("summary", "Assign rollover"));
+        group.append(element("summary", "Rollovers"));
         for (const item of unplaced)
           group.append(menuButton(item, () => changePlacement(hole, item)));
+        group.append(menuButton("Create", () => onCreate({ kind: "Rollover", hole })));
         menu.append(group);
       } else if (unplaced.length) {
         const group = element("details");
@@ -190,21 +196,18 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
         }
         menu.append(group);
       }
-      if (runtime.game.Indicators?.length) {
-        const group = element("details");
-        group.append(element("summary", "Indicators"));
-        for (const item of runtime.game.Indicators) {
-          group.append(menuButton(
-            `${item} · ${runtime.object(item).mode}`,
-            () => onEdit(item, "Indicator"),
-          ));
-        }
-        menu.append(group);
+      const indicatorsGroup = element("details");
+      indicatorsGroup.append(element("summary", "Indicators"));
+      for (const item of runtime.game.Indicators || []) {
+        indicatorsGroup.append(menuButton(
+          `${item} · ${runtime.object(item).mode}`,
+          () => onEdit(item, "Indicator"),
+        ));
       }
-      if (!menu.childElementCount)
-        menu.append(element("span", "No unplaced rollovers or indicators."));
+      indicatorsGroup.append(menuButton("Create", () => onCreate({ kind: "Indicator", hole })));
+      menu.append(indicatorsGroup);
     }
-    showFieldMenu(event, slot);
+    showPlayfieldMenu(menu, event, slot);
   };
   function canRunAction(binding) {
     return (
@@ -226,13 +229,12 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
       ...Object.values(getSensorLocations(runtime.game)).map(keyName),
       ...(runtime.game.bindings?.display || []).map((binding) => keyName(binding.object)),
     ]);
-    let hasUnplaced = false;
     for (const [name, { card }] of indicators) {
       card.hidden = placed.has(keyName(name));
-      hasUnplaced ||= !card.hidden;
     }
-    lightSection.hidden = !hasUnplaced;
-    controls.hidden = counterSection.hidden && lightSection.hidden;
+    indicatorSection.hidden = !indicatorGrid.querySelector(".sim-light-card:not([hidden])");
+    rolloverSection.hidden = !rolloverGrid.querySelector(".sim-light-card:not([hidden])");
+    controls.hidden = counterSection.hidden && indicatorSection.hidden && rolloverSection.hidden;
   }
   function update() {
     if (!runtime) return;
@@ -246,7 +248,9 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
       if (typeof value === "boolean") return value ? "On" : "Off";
       return String(value ?? "—");
     }, canRunAction);
-    for (const [hole, name] of placedRollovers) {
+    for (const [hole, name] of Object.entries(getSensorLocations(runtime.game))) {
+      const object = runtime.objects.get(keyName(name));
+      if (!object) continue;
       const button = board.holes.get(hole);
       const binding = runtime.game.bindings?.hardware?.find(
         (entry) => entry.location === hole,
@@ -255,7 +259,7 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
       const color = (binding
         ? colors.find((entry) => entry.port === binding.port)?.color
         : colors[0]?.color) || "";
-      button.disabled = !!runtime.error;
+      button.disabled = !!runtime.error || !placedRollovers.has(hole);
       button.style.backgroundColor = /^(?:black|#000(?:000)?)$/i.test(color)
         ? ""
         : color;
@@ -266,7 +270,7 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
       const obj = runtime.object(name);
       button.setAttribute("aria-pressed", String(obj.value));
       button.disabled = !!runtime.error || !rollover;
-      state.textContent = obj.mode;
+      state.textContent = ` (${obj.value ? "On" : "Off"})`;
       const colors = runtime.colors(name);
       colors.forEach((entry, index) => {
         const lamp = lamps[index];
@@ -306,9 +310,10 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
       if (keyName(entry.object) === keyName(name))
         labels.push({ kind: "esp32", text: "GUI" });
     }
-    return labels.length ? labels : [{ kind: "internal", text: "Internal" }];
+    return labels;
   }
   function addLocations(parent, labels) {
+    if (!labels.length) return;
     const row = element("span", undefined, "sim-locations");
     for (const label of labels)
       row.append(
@@ -316,9 +321,10 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
       );
     parent.append(row);
   }
-  function editButton(name, kind) {
-    const button = element("button", "Edit blocks", "sim-edit-blocks");
+  function editButton(name, kind, icon = false) {
+    const button = element("button", icon ? "✎" : "Edit blocks", "sim-edit-blocks");
     button.type = "button";
+    if (icon) button.title = "Edit blocks";
     button.setAttribute("aria-label", "Edit blocks for " + name);
     button.onclick = () => onEdit(name, kind);
     return button;
@@ -347,11 +353,11 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
     );
     counterSection.hidden = !counterNames.length;
     for (const name of counterNames) {
-      const label = element("div", name, "sim-counter");
+      const label = element("div", undefined, "sim-counter");
       const output = element("output", undefined, "sim-counter-value");
       output.setAttribute("aria-live", "off");
       output.setAttribute("aria-label", name + " value");
-      label.append(output);
+      label.append(element("span", name, "sim-item-name"), output);
       addLocations(label, locationLabels(game, name));
       counterGrid.append(label);
       counters.set(name, output);
@@ -379,7 +385,8 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
     setTouchscreen();
     renderCounters();
     changed.hidden = true;
-    lightGrid.replaceChildren();
+    indicatorGrid.replaceChildren();
+    rolloverGrid.replaceChildren();
     actionBar.replaceChildren();
     indicators.clear();
     actions.length = 0;
@@ -436,25 +443,19 @@ export function createSimulatorView(container, getGame, onEdit, onPlacementChang
         lampRow.append(lamp);
         return lamp;
       });
-      const state = element("span", undefined, "sim-light-state");
-      button.append(
-        lampRow,
-        element("strong", name),
-        element(
-          "span",
-          rollover ? "Rollover · click to trigger" : "Indicator",
-          "sim-light-kind",
-        ),
-        state,
-      );
+      const label = element("span", name, "sim-item-name");
+      const state = element("span");
+      label.append(state);
+      button.append(label, lampRow);
       addLocations(button, locationLabels(game, name));
       if (rollover) button.onclick = () => triggerRollover(name);
       const card = element("div", undefined, "sim-light-card");
       card.append(
         button,
-        editButton(name, rollover ? "Rollover" : "Indicator"),
+        editButton(name, rollover ? "Rollover" : "Indicator", true),
       );
-      lightGrid.append(card);
+      const grid = rollover ? rolloverGrid : indicatorGrid;
+      grid.append(card);
       indicators.set(name, { card, button, lamps, state, rollover });
     }
     updateUnplacedControls();

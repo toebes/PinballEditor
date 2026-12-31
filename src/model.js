@@ -20,11 +20,23 @@ export function isPlayfieldHole(id) {
 
 const isSensorBinding = (binding) =>
   binding.kind === "sensor" || binding.kind === "sensorLed";
+const canHaveLocation = (binding) => isSensorBinding(binding) || binding.kind === "led";
+export const defaultHardwarePortCount = 18;
+
+export function availableHardwarePorts(game) {
+  const used = new Set(
+    (game.bindings?.hardware || []).map((binding) => binding.port),
+  );
+  const count = game.hardwarePortCount ?? defaultHardwarePortCount;
+  return Array.from({ length: count }, (_, port) => port).filter(
+    (port) => !used.has(port),
+  );
+}
 
 export function getSensorLocations(game) {
   const locations = { ...game.sensorLocations };
   for (const binding of game.bindings?.hardware || []) {
-    if (isSensorBinding(binding) && isPlayfieldHole(binding.location))
+    if (canHaveLocation(binding) && isPlayfieldHole(binding.location))
       locations[binding.location] = binding.name;
   }
   return locations;
@@ -33,9 +45,10 @@ export function getSensorLocations(game) {
 export function migrateSensorLocations(game) {
   const legacy = game.sensorLocations;
   if (!legacy || !Object.keys(legacy).length) return;
-  const sensors = (game.bindings?.hardware || []).filter(isSensorBinding);
+  const hardware = game.bindings?.hardware || [];
+  const sensors = hardware.filter(isSensorBinding);
   const claimed = new Map(
-    sensors.filter((binding) => binding.location).map(
+    hardware.filter((binding) => canHaveLocation(binding) && binding.location).map(
       (binding) => [binding.location, binding],
     ),
   );
@@ -151,6 +164,10 @@ export function validateGame(game) {
   if (typeof game.name !== "string" || !game.name.trim())
     add("A game name is required.");
   if (game.formatVersion !== 1) add("formatVersion must be 1.");
+  const portCount = game.hardwarePortCount;
+  const validPortCount = Number.isSafeInteger(portCount) && portCount >= 0;
+  if (portCount !== undefined && !validPortCount)
+    add("hardwarePortCount must be a nonnegative safe integer.");
   const objects = new Map();
   for (const group of ["Counters", "Indicators", "Rollovers"]) {
     const data = game[group] ?? (group === "Rollovers" ? {} : []);
@@ -229,13 +246,16 @@ export function validateGame(game) {
       if (type === "hardware") {
         if (!Number.isInteger(binding.port) || binding.port < 0)
           add("Hardware ports must be nonnegative integers.");
+        else if (validPortCount && binding.port >= portCount)
+          add(`Hardware port ${binding.port} is outside hardwarePortCount (${portCount}).`);
         if (ports.has(binding.port))
           add(`Hardware port ${binding.port} is assigned more than once.`);
         ports.add(binding.port);
         if (!objects.has(String(binding.name).toLowerCase()))
           add(`Hardware name “${binding.name}” is undeclared.`);
         if (Object.hasOwn(binding, "location")) {
-          if (!isSensorBinding(binding)) add("Only sensor hardware bindings may have a location.");
+          if (!canHaveLocation(binding))
+            add("Only sensor and LED hardware bindings may have a location.");
           if (!isPlayfieldHole(binding.location))
             add(`Unknown playfield hole "${binding.location}".`);
           else if (holes.has(binding.location))
@@ -257,6 +277,7 @@ export function emptyGame() {
   return {
     name: "Untitled game",
     formatVersion: 1,
+    hardwarePortCount: defaultHardwarePortCount,
     Counters: [],
     Indicators: [],
     Rollovers: {},

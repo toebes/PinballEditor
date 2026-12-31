@@ -9,6 +9,7 @@ import {
   setBody,
 } from "../src/blocks.js";
 import {
+  availableHardwarePorts,
   getSensorLocations,
   parseGameJson,
   renameBindings,
@@ -25,8 +26,38 @@ const redBaron = JSON.parse(
   ),
 );
 
+test("the port picker excludes all occupied hardware ports", () => {
+  const hardware = Array.from({ length: 17 }, (_, port) => ({ port, kind: "led" }));
+  const game = { hardwarePortCount: 20, bindings: { hardware } };
+  assert.deepEqual(availableHardwarePorts(game), [17, 18, 19]);
+  game.hardwarePortCount = 18;
+  assert.deepEqual(availableHardwarePorts(game), [17]);
+  hardware.push({ port: 17, kind: "sensor" });
+  assert.deepEqual(availableHardwarePorts(game), []);
+  assert.deepEqual(availableHardwarePorts({}), Array.from({ length: 18 }, (_, port) => port));
+  assert.deepEqual(availableHardwarePorts({ hardwarePortCount: 0 }), []);
+});
+
+test("a configured hardware port count bounds imported bindings", () => {
+  const game = {
+    name: "Port count",
+    formatVersion: 1,
+    hardwarePortCount: 2,
+    Rollovers: { Lane: "" },
+    bindings: { hardware: [{ port: 2, kind: "sensor", name: "Lane" }] },
+  };
+  assert.throws(() => parseGameJson(JSON.stringify(game)), /outside hardwarePortCount/);
+  game.hardwarePortCount = 3;
+  assert.equal(parseGameJson(JSON.stringify(game)).hardwarePortCount, 3);
+  game.hardwarePortCount = 2.5;
+  assert.throws(() => parseGameJson(JSON.stringify(game)), /nonnegative safe integer/);
+  delete game.hardwarePortCount;
+  assert.equal(parseGameJson(JSON.stringify(game)).bindings.hardware[0].port, 2);
+});
+
 test("full Red Baron roundtrip preserves original handler source, maps, counters and extra fields", () => {
   const input = structuredClone(redBaron);
+  input.hardwarePortCount = 24;
   input.editorExtension = { retained: ["custom", 42] };
   const workspace = new Blockly.Workspace();
   try {
@@ -164,8 +195,26 @@ test("ambiguous legacy locations survive until a sensor port is chosen", () => {
   resolved.bindings.hardware[0].location = "L2";
   assert.throws(() => parseGameJson(JSON.stringify(resolved)), /Unknown playfield hole/);
   resolved.bindings.hardware[0].location = "A5";
-  resolved.bindings.hardware[0].kind = "led";
-  assert.throws(() => parseGameJson(JSON.stringify(resolved)), /Only sensor hardware bindings/);
+  resolved.bindings.hardware[0].kind = "unknown";
+  assert.throws(() => parseGameJson(JSON.stringify(resolved)), /Only sensor and LED hardware bindings/);
+});
+
+test("playfield indicator locations use LED ports and backbox indicators use display bindings", () => {
+  const game = parseGameJson(JSON.stringify({
+    name: "Indicator placements",
+    formatVersion: 1,
+    hardwarePortCount: 1,
+    Indicators: ["FieldLamp", "ScreenLamp"],
+    bindings: {
+      hardware: [{ port: 0, kind: "led", name: "FieldLamp", location: "A1" }],
+      display: [{ object: "ScreenLamp", element: "screenLamp" }],
+    },
+  }));
+  assert.deepEqual(getSensorLocations(game), { A1: "FieldLamp" });
+  assert.deepEqual(availableHardwarePorts(game), []);
+  setPlayfieldLocation(game, "A1", null);
+  assert.equal(game.bindings.hardware[0].location, undefined);
+  assert.equal(game.bindings.display[0].object, "ScreenLamp");
 });
 
 test("unrecognized imported syntax is preserved as source and remains editable", () => {

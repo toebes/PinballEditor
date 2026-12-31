@@ -1,6 +1,7 @@
 import { normalizeBehaviorCalls } from "./language.js";
 import { createSimulatorView } from "./simulator-view.js";
 import { createPlayfieldView } from "./playfield-view.js";
+import { createBindingsView } from "./bindings-view.js";
 import "./style.css";
 import {
   Blockly,
@@ -13,6 +14,7 @@ import {
   renderWorkspace,
 } from "./blocks.js";
 import {
+  availableHardwarePorts,
   emptyGame,
   getSensorLocations,
   isPlayfieldHole,
@@ -130,11 +132,27 @@ const simulatorView = createSimulatorView(
     queueMicrotask(refresh);
     return true;
   },
+  openAddObject,
 );
 const playfieldView = createPlayfieldView($("playfield-view"), (hole, name) => {
   setSensorLocation(hole, name);
   refresh();
+}, openAddObject);
+const bindingsView = createBindingsView($("bindings-form"), () => {
+  viewDirty = true;
 });
+
+function resetBindingsEditor() {
+  const declarations = (type) => Object.fromEntries(
+    workspace.getBlocksByType(type, false).map((root) => [root.getFieldValue("NAME"), ""]),
+  );
+  bindingsView.update({
+    ...base,
+    Indicators: Object.keys(declarations("pb_indicator")),
+    Rollovers: declarations("pb_rollover"),
+    Behaviors: declarations("pb_behavior"),
+  });
+}
 
 function setSensorLocation(hole, name) {
   setPlayfieldLocation(base, hole, name);
@@ -149,6 +167,9 @@ function updatePlayfield() {
     ),
     base.bindings || {},
     base.Counters || [],
+    workspace.getBlocksByType("pb_indicator", false).map((root) =>
+      root.getFieldValue("NAME")
+    ),
   );
 }
 
@@ -362,6 +383,11 @@ function editCounter(index) {
     toast("Apply the handler source first.");
     return;
   }
+  delete $("add-dialog").dataset.hole;
+  delete $("add-dialog").dataset.createKind;
+  delete $("add-dialog").dataset.backbox;
+  $("object-display-field").hidden = true;
+  $("object-display").disabled = true;
   $("add-dialog").dataset.counterIndex = String(index);
   $("add-dialog").querySelector("h2").textContent = "Edit counter";
   $("object-kind").value = "Counter";
@@ -370,6 +396,7 @@ function editCounter(index) {
   $("add-error").textContent = "";
   $("add-form").querySelector("[type=submit]").textContent = "Save counter";
   $("delete-counter").hidden = false;
+  updateObjectPorts();
   $("add-dialog").showModal();
 }
 function updateInspector() {
@@ -497,23 +524,18 @@ function switchView(view) {
     if (view === "split") simulatorView.enter(checkedGame(true));
     if (view === "json")
       $("json-source").value = JSON.stringify(collect(), null, 2);
-    if (view === "bindings")
-      $("bindings-source").value = JSON.stringify(base.bindings || {}, null, 2);
+    if (view === "bindings") resetBindingsEditor();
   } catch (error) {
     toast(error.message);
     return;
   }
   if (view !== "simulator" && view !== "split") simulatorView.leave();
   currentView = view;
-  document
-    .querySelector(".shell")
-    .classList.toggle(
-      "simulating",
-      view === "simulator" || view === "split" || view === "playfield",
-    );
-  document
-    .querySelector(".shell")
-    .classList.toggle("split-view", view === "split");
+  const shell = document.querySelector(".shell");
+  shell.classList.toggle("blocks-view", view === "blocks");
+  shell.classList.toggle("split-view", view === "split");
+  shell.querySelector(".explorer").hidden = view !== "blocks";
+  shell.querySelector(".inspector").hidden = view !== "blocks";
   document.querySelector(".blocks-pane").hidden =
     view !== "blocks" && view !== "split";
   $("canvas").hidden = view !== "blocks" && view !== "split";
@@ -598,9 +620,6 @@ $("handler-source").oninput = () => {
   $("handler-source").classList.add("inspector-source-dirty");
 };
 $("json-source").oninput = () => {
-  viewDirty = true;
-};
-$("bindings-source").oninput = () => {
   viewDirty = true;
 };
 $("apply-handler").onclick = () => {
@@ -740,16 +759,34 @@ $("apply-json").onclick = () => {
   }
 };
 $("apply-bindings").onclick = () => {
+  if (!$("bindings-form").reportValidity()) return;
   try {
     const game = collect();
-    delete game.bindings;
-    const parsed = parseGameJson(
-      JSON.stringify(game).slice(0, -1) +
-        ',"bindings":' +
-        $("bindings-source").value +
-        "}",
-    );
+    const { declarations, renames } = bindingsView.prepareHardwareChanges(game);
+    const parsed = parseGameJson(JSON.stringify(game));
+    Blockly.Events.setGroup(true);
+    try {
+      for (const { oldName, name } of renames) {
+        const matches = (value) => value.toLowerCase() === oldName.toLowerCase();
+        const root = workspace.getTopBlocks(false).find((block) =>
+          ["pb_rollover", "pb_indicator"].includes(block.type) && matches(block.getFieldValue("NAME")),
+        );
+        if (root) root.setFieldValue(name, "NAME");
+        else {
+          const index = base.Counters?.findIndex(matches);
+          if (index >= 0) base.Counters[index] = name;
+        }
+        updateReferences(oldName, name);
+      }
+      for (const [kind, name] of declarations) {
+        createObjectRoot(kind, name).moveBy(35, 35);
+      }
+    } finally {
+      Blockly.Events.setGroup(false);
+    }
     base.bindings = parsed.bindings;
+    if (Object.hasOwn(parsed, "hardwarePortCount"))
+      base.hardwarePortCount = parsed.hardwarePortCount;
     if (parsed.sensorLocations) base.sensorLocations = parsed.sensorLocations;
     else delete base.sensorLocations;
     viewDirty = false;
@@ -761,16 +798,69 @@ $("apply-bindings").onclick = () => {
     toast(error.message);
   }
 };
-$("add-object").onclick = () => {
-  delete $("add-dialog").dataset.counterIndex;
+function createObjectRoot(kind, name) {
+  const type = Object.keys(rootTypes).find((key) => rootTypes[key] === kind);
+  const root = workspace.newBlock(type);
+  root.setFieldValue(name, "NAME");
+  root.initSvg();
+  root.render();
+  return root;
+}
+function usesHardwarePort(kind, hole) {
+  return kind === "Rollover" || (kind === "Indicator" && Boolean(hole));
+}
+
+function updateObjectPorts() {
+  const requiresPort = usesHardwarePort(
+    $("object-kind").value, $("add-dialog").dataset.hole,
+  );
+  const ports = requiresPort ? availableHardwarePorts(base) : [];
+  const picker = $("object-port");
+  $("object-port-field").hidden = !requiresPort;
+  picker.disabled = !requiresPort || !ports.length;
+  picker.replaceChildren(
+    ...ports.map((port) => new Option(String(port), String(port))),
+  );
+  if (requiresPort && !ports.length)
+    picker.append(new Option("No ports available", ""));
+  $("add-form").querySelector("[type=submit]").disabled = requiresPort && !ports.length;
+}
+
+function openAddObject({ kind, hole, backbox = false } = {}) {
+  if (kind && sourceDirty) {
+    toast("Apply your handler source edits before creating a game object.");
+    return;
+  }
+  if (hole && (!isPlayfieldHole(hole) || getSensorLocations(base)[hole])) {
+    toast("This hole is no longer empty.");
+    return;
+  }
+  const dialog = $("add-dialog");
+  delete dialog.dataset.counterIndex;
+  delete dialog.dataset.hole;
+  delete dialog.dataset.createKind;
+  delete dialog.dataset.backbox;
+  if (hole) dialog.dataset.hole = hole;
+  if (kind) dialog.dataset.createKind = kind;
+  if (backbox) dialog.dataset.backbox = "true";
   $("delete-counter").hidden = true;
-  $("add-dialog").querySelector("h2").textContent = "Add game object";
-  $("object-kind").disabled = false;
+  if (kind) {
+    const location = hole ? ` at ${hole}` : backbox ? " on backbox" : "";
+    dialog.querySelector("h2").textContent = `Create ${kind.toLowerCase()}${location}`;
+    $("object-kind").value = kind;
+  } else dialog.querySelector("h2").textContent = "Add game object";
+  $("object-kind").disabled = Boolean(kind);
   $("object-name").value = "";
+  $("object-display").value = "";
+  $("object-display").disabled = !backbox;
+  $("object-display-field").hidden = !backbox;
   $("add-error").textContent = "";
-  $("add-form").querySelector("[type=submit]").textContent = "Add object";
-  $("add-dialog").showModal();
-};
+  $("add-form").querySelector("[type=submit]").textContent = kind ? "Create" : "Add object";
+  updateObjectPorts();
+  dialog.showModal();
+}
+$("add-object").onclick = () => openAddObject();
+$("object-kind").onchange = updateObjectPorts;
 $("discard-json").onclick = () => {
   viewDirty = false;
   switchView("json");
@@ -790,9 +880,16 @@ $("delete-counter").onclick = () => {
 $("close-dialog").onclick = () => $("add-dialog").close();
 $("add-form").onsubmit = (event) => {
   event.preventDefault();
-  const kind = $("object-kind").value;
+  const hole = $("add-dialog").dataset.hole;
+  const createKind = $("add-dialog").dataset.createKind;
+  const backbox = $("add-dialog").dataset.backbox === "true";
+  const kind = createKind || $("object-kind").value;
   const name = $("object-name").value.trim();
   const editing = $("add-dialog").dataset.counterIndex;
+  if (hole && getSensorLocations(base)[hole]) {
+    $("add-error").textContent = "This hole is no longer empty.";
+    return;
+  }
   const game = collect();
   if (kind === "Behavior" ? !name : !validIdentifier(name)) {
     $("add-error").textContent =
@@ -813,6 +910,21 @@ $("add-form").onsubmit = (event) => {
     $("add-error").textContent = "That name already exists (ignoring case).";
     return;
   }
+  const portValue = $("object-port").value;
+  const port = Number(portValue);
+  const displayElement = $("object-display").value.trim() || name;
+  if (backbox && base.bindings?.display?.some(
+    (binding) => String(binding.element).toLowerCase() === displayElement.toLowerCase(),
+  )) {
+    $("add-error").textContent = "This backbox display element is already bound.";
+    return;
+  }
+  const requiresPort = usesHardwarePort(kind, hole);
+  if (requiresPort && (!portValue || !availableHardwarePorts(base).includes(port))) {
+    updateObjectPorts();
+    $("add-error").textContent = "Choose an unused hardware port.";
+    return;
+  }
   if (kind === "Counter") {
     base.Counters ||= [];
     if (editing !== undefined) {
@@ -821,21 +933,35 @@ $("add-form").onsubmit = (event) => {
       updateReferences(old, name);
     } else base.Counters.push(name);
   } else {
-    const type = Object.keys(rootTypes).find((key) => rootTypes[key] === kind);
-    const root = workspace.newBlock(type);
-    root.setFieldValue(name, "NAME");
-    root.initSvg();
-    root.render();
-    const metrics = workspace.getMetrics();
-    root.moveBy(
-      (metrics.viewLeft + 120) / workspace.scale,
-      (metrics.viewTop + 70) / workspace.scale,
-    );
-    selectRoot(root);
+    const root = createObjectRoot(kind, name);
+    if (requiresPort) {
+      const binding = kind === "Rollover"
+        ? { port, name, kind: "sensor", activation: "ballArrival" }
+        : { port, name, kind: "led" };
+      if (hole) binding.location = hole;
+      base.bindings ||= {};
+      (base.bindings.hardware ||= []).push(binding);
+    }
+    if (backbox) {
+      base.bindings ||= {};
+      (base.bindings.display ||= []).push({ object: name, element: displayElement });
+    }
+    if (createKind) {
+      root.moveBy(35, 35);
+    } else {
+      const metrics = workspace.getMetrics();
+      root.moveBy(
+        (metrics.viewLeft + 120) / workspace.scale,
+        (metrics.viewTop + 70) / workspace.scale,
+      );
+      selectRoot(root);
+    }
   }
   $("add-dialog").close();
   hasChanges = true;
   refresh();
+  if (createKind && (currentView === "simulator" || currentView === "split"))
+    toast(`${name} created. Reset simulation to use it.`);
 };
 $("new-game").onclick = async () => {
   if (

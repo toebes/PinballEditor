@@ -8,6 +8,6 @@
 6. [x] **Make Simulator counter values display-only.** Show unplaced counters as plain readouts that update as the game runs.
 7. [x] **Store sensor locations on hardware bindings.** Store each resolved hole in `bindings.hardware[].location`. Preserve ambiguous legacy placements until a port is chosen in Bindings.
 8. [ ] **Create a hardware binding from the Playfield dropdown.** Add a **New…** option to **Choose a rollover**. Use the selected hole as the location for the new binding. Let the user choose its rollover and an available global port, then verify that saving updates both the field and the exported bindings.
-9. [ ] **Add a visual bindings editor.** Use the Playfield tab as the proposed home for creating, editing, and reviewing hardware bindings, including ports, rollover names, and hole locations. Confirm where display and action bindings should be edited as part of this work.
+9. [x] **Add a visual bindings editor.** Use the Bindings tab to create, edit, and remove hardware, display, and action bindings. Keep the raw JSON editor for advanced fields.
 
 Items 7–9 share a data model. Settle the per-port location field and legacy migration before building the binding creation and editing forms.
