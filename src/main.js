@@ -133,6 +133,53 @@ const simulatorView = createSimulatorView(
     return true;
   },
   openAddObject,
+  (image) => {
+    if (image) (base.bindings ||= {}).backboxImage = image;
+    else if (base.bindings) delete base.bindings.backboxImage;
+    hasChanges = true;
+    refresh();
+  },
+  (index, previous, object, region, appearance) => {
+    const displays = base.bindings?.display || [];
+    if (index >= 0 && JSON.stringify(displays[index]) !== JSON.stringify(previous)) {
+      toast("This display binding changed. Reset the simulation to reload it.");
+      return null;
+    }
+    const names = [
+      ...(base.Counters || []),
+      ...workspace.getBlocksByType("pb_indicator", false).map((block) => block.getFieldValue("NAME")),
+    ];
+    if (object !== undefined && object !== previous?.object) {
+      if (!names.includes(object)) {
+        toast("This counter or indicator changed. Reset the simulation to reload it.");
+        return null;
+      }
+      const key = object.toLowerCase();
+      const placed = [
+        ...Object.values(getSensorLocations(base)),
+        ...displays.map((binding) => binding.object),
+      ];
+      if (previous?.object !== undefined || placed.some((name) => name?.toLowerCase() === key)) {
+        toast("Unplace the object before assigning it to an empty display region.");
+        return null;
+      }
+    }
+    const used = new Set(displays.map((binding) => String(binding.ID).toLowerCase()));
+    let id = previous?.ID;
+    if (!id) {
+      let number = 1;
+      while (used.has(`box${number}`)) number++;
+      id = `Box${number}`;
+    }
+    const binding = { ...previous, ID: id, region, ...appearance };
+    if (object === undefined) delete binding.object;
+    else binding.object = object;
+    (base.bindings ||= {}).display = displays;
+    displays[index < 0 ? displays.length : index] = binding;
+    hasChanges = true;
+    queueMicrotask(refresh);
+    return binding;
+  },
 );
 const playfieldView = createPlayfieldView($("playfield-view"), (hole, name) => {
   setSensorLocation(hole, name);
@@ -428,7 +475,7 @@ function updateInspector() {
   const summary = $("selected-bindings");
   summary.replaceChildren();
   const hardware = (base.bindings?.hardware || []).filter(
-    (entry) => entry.name?.toLowerCase() === name.toLowerCase(),
+    (entry) => entry.object?.toLowerCase() === name.toLowerCase(),
   );
   const displays = (base.bindings?.display || []).filter(
     (entry) => entry.object?.toLowerCase() === name.toLowerCase(),
@@ -440,7 +487,7 @@ function updateInspector() {
   }
   for (const entry of displays) {
     const tag = document.createElement("span");
-    tag.textContent = `Screen · ${entry.element}`;
+    tag.textContent = `Screen · ${entry.ID}`;
     summary.append(tag);
   }
   if (!hardware.length && !displays.length)
@@ -785,8 +832,6 @@ $("apply-bindings").onclick = () => {
       Blockly.Events.setGroup(false);
     }
     base.bindings = parsed.bindings;
-    if (Object.hasOwn(parsed, "hardwarePortCount"))
-      base.hardwarePortCount = parsed.hardwarePortCount;
     if (parsed.sensorLocations) base.sensorLocations = parsed.sensorLocations;
     else delete base.sensorLocations;
     viewDirty = false;
@@ -912,11 +957,11 @@ $("add-form").onsubmit = (event) => {
   }
   const portValue = $("object-port").value;
   const port = Number(portValue);
-  const displayElement = $("object-display").value.trim() || name;
+  const displayId = $("object-display").value.trim() || name;
   if (backbox && base.bindings?.display?.some(
-    (binding) => String(binding.element).toLowerCase() === displayElement.toLowerCase(),
+    (binding) => String(binding.ID).toLowerCase() === displayId.toLowerCase(),
   )) {
-    $("add-error").textContent = "This backbox display element is already bound.";
+    $("add-error").textContent = "This backbox display ID is already bound.";
     return;
   }
   const requiresPort = usesHardwarePort(kind, hole);
@@ -936,15 +981,15 @@ $("add-form").onsubmit = (event) => {
     const root = createObjectRoot(kind, name);
     if (requiresPort) {
       const binding = kind === "Rollover"
-        ? { port, name, kind: "sensor", activation: "ballArrival" }
-        : { port, name, kind: "led" };
+        ? { port, object: name, kind: "sensor", activation: "ballArrival" }
+        : { port, object: name, kind: "led" };
       if (hole) binding.location = hole;
       base.bindings ||= {};
       (base.bindings.hardware ||= []).push(binding);
     }
     if (backbox) {
       base.bindings ||= {};
-      (base.bindings.display ||= []).push({ object: name, element: displayElement });
+      (base.bindings.display ||= []).push({ object: name, ID: displayId });
     }
     if (createKind) {
       root.moveBy(35, 35);

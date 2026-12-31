@@ -129,7 +129,7 @@ CheckInternalCounter.Run();"}
 | Behavior         | on-`<identifier>` map key and handler string | Use "" for an empty handler                                                  |
 
 - The game record requires name and formatVersion. Counters and Indicators are optional arrays of identifier strings, each defaulting to []. Rollovers and Behaviors are optional name-to-handler maps, each defaulting to {}. JSON structural field names retain their specified case.
-- Set the optional top-level `hardwarePortCount` to specify how many global ports a machine has. For example, `"hardwarePortCount": 24` allows ports 0–23. Each port can appear in only one hardware binding. When the property is omitted, the editor offers ports 0–17 for new rollovers and playfield indicators, and retains existing legacy bindings.
+- Set optional `bindings.hardwarePortCount` to specify how many global ports a machine has. A count of 24 allows ports 0–23. Each port can appear in only one hardware binding. When the property is omitted, the editor offers ports 0–17 for new rollovers and playfield indicators and retains existing legacy bindings. The editor moves a legacy top-level count into `bindings` on load. If a file contains both counts, the value in `bindings` takes precedence.
 - A hardware entry in `bindings.hardware` can include a `location` such as `"L1"`. Each hole can belong to one port. Playfield indicators use `led` bindings, and backbox indicators use `bindings.display` without a hardware port. Multiple ports may still reference the same rollover. Columns A–L run left to right, and rows 1–9 run from the back of the playfield toward the flippers. Rows 3 and 9 omit columns C, E, and K. Column L has a single hole at L1.
 - On import, the editor moves a legacy `sensorLocations` entry to a hardware binding when the rollover and hole identify one free sensor port. Name matching ignores case. Entries with missing ports, multiple possible ports, or conflicting placements remain in the legacy map. To resolve one, set `location` on the intended port in **Bindings** and apply. A matching legacy entry is removed automatically, and a migrated placement stays visible on the playfield.
 
@@ -812,6 +812,16 @@ Note: Invalid parameters default to 0 at runtime with no error given.
 | `<number>`  | `Random(<exp>, <exp>)` | Generate a random integer between the two arguments inclusive. If the second argument is less than the first argument, the arguments are swapped before generating a random integer. |
 
 ## Hardware and display bindings
+
+- Display and action bindings use the case-sensitive JSON key `ID` for the touchscreen item's identifier. The editor reads older `element` keys and exports them as `ID`. If both are present, `ID` takes precedence.
+- Hardware bindings use `object` for the mapped rollover or indicator. The editor converts older hardware `name` keys to `object` on load. If both are present, `object` takes precedence.
+
+- Optional `bindings.backboxImage` stores the 800 × 480 backbox artwork as an embedded image data URL. The Simulator exports the chosen crop as JPEG and displays the existing touchscreen bindings over the artwork.
+- A display binding can include a `region` with integer `x`, `y`, `width`, and `height` in backbox pixels. Coordinates start at the top left. The rectangle must fit inside the 800 × 480 backbox. Right-click empty backbox space and choose **Add** to draw a rectangle. New rectangles have names such as `Box1` and can omit `object` until assigned to a counter or indicator.
+- A display binding's optional `label` appears above its value. Choose **Edit** under **Display Region Actions** to change the label or leave it blank to hide it. An empty string is saved for a hidden label. Older files with the six standard Red Baron displays gain labeled regions on load. Their element identifiers, object assignments, and any existing regions are preserved.
+- Choose **Edit** on an indicator region to set `onText` and `offText`. Missing values display **On** and **Off**. A blank **Off text** saves an empty string and leaves the value area empty when the indicator is off.
+- In the Simulator, drag an existing region to move it, or select it and drag its lower-right handle to resize it. Arrow keys move the selected region and Shift+arrow keys resize it.
+- Right-click an empty region and choose an unplaced object from **Counters** or **Indicators**. For an assigned region, **Unplace from backbox** clears the assignment and keeps the rectangle. **Delete** removes the region.
 
 - Bindings are maintained separately from game rules and refer to objects by their logical names using case-insensitive comparison. This lets the same game logic use a different wiring layout.
 

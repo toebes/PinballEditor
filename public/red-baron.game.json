@@ -47,13 +47,13 @@
     "hardware": [
       {
         "port": 0,
-        "name": "EntryRampRollover",
+        "object": "EntryRampRollover",
         "kind": "sensor",
         "activation": "ballArrival"
       },
       {
         "port": 1,
-        "name": "ExtraBallWhenLit",
+        "object": "ExtraBallWhenLit",
         "kind": "sensorLed",
         "activation": "ballArrival",
         "modes": {
@@ -64,7 +64,7 @@
       },
       {
         "port": 2,
-        "name": "Ramp500Rollover",
+        "object": "Ramp500Rollover",
         "kind": "sensorLed",
         "activation": "ballArrival",
         "modes": {
@@ -78,7 +78,7 @@
       },
       {
         "port": 3,
-        "name": "ARollover",
+        "object": "ARollover",
         "kind": "sensorLed",
         "activation": "ballArrival",
         "modes": {
@@ -89,7 +89,7 @@
       },
       {
         "port": 4,
-        "name": "CRollover",
+        "object": "CRollover",
         "kind": "sensorLed",
         "activation": "ballArrival",
         "modes": {
@@ -100,7 +100,7 @@
       },
       {
         "port": 5,
-        "name": "ERollover",
+        "object": "ERollover",
         "kind": "sensorLed",
         "activation": "ballArrival",
         "modes": {
@@ -111,7 +111,7 @@
       },
       {
         "port": 6,
-        "name": "MiddleCenterAdvRollover",
+        "object": "MiddleCenterAdvRollover",
         "kind": "sensorLed",
         "activation": "ballArrival",
         "modes": {
@@ -122,7 +122,7 @@
       },
       {
         "port": 7,
-        "name": "TopCenterAdvRollover",
+        "object": "TopCenterAdvRollover",
         "kind": "sensorLed",
         "activation": "ballArrival",
         "modes": {
@@ -133,7 +133,7 @@
       },
       {
         "port": 8,
-        "name": "TopLaneLeftAdvRollover",
+        "object": "TopLaneLeftAdvRollover",
         "kind": "sensorLed",
         "activation": "ballArrival",
         "modes": {
@@ -144,7 +144,7 @@
       },
       {
         "port": 9,
-        "name": "TopLaneRightAdvRollover",
+        "object": "TopLaneRightAdvRollover",
         "kind": "sensorLed",
         "activation": "ballArrival",
         "modes": {
@@ -155,7 +155,7 @@
       },
       {
         "port": 10,
-        "name": "BottomLaneLeftAdvRollover",
+        "object": "BottomLaneLeftAdvRollover",
         "kind": "sensorLed",
         "activation": "ballArrival",
         "modes": {
@@ -166,7 +166,7 @@
       },
       {
         "port": 11,
-        "name": "LeftPropeller",
+        "object": "LeftPropeller",
         "kind": "sensorLed",
         "activation": "ballArrival",
         "modes": {
@@ -177,7 +177,7 @@
       },
       {
         "port": 12,
-        "name": "RightPropeller",
+        "object": "RightPropeller",
         "kind": "sensorLed",
         "activation": "ballArrival",
         "modes": {
@@ -190,32 +190,32 @@
     "display": [
       {
         "object": "GameCounter",
-        "element": "credits"
+        "ID": "credits"
       },
       {
         "object": "BallCounter",
-        "element": "ballNumber"
+        "ID": "ballNumber"
       },
       {
         "object": "ScoreCounter",
-        "element": "score"
+        "ID": "score"
       },
       {
         "object": "BonusCounter",
-        "element": "bonus"
+        "ID": "bonus"
       },
       {
         "object": "MatchValue",
-        "element": "matchValue"
+        "ID": "matchValue"
       },
       {
         "object": "BonusDoubler",
-        "element": "bonusDoubler"
+        "ID": "bonusDoubler"
       }
     ],
     "actions": [
       {
-        "element": "startButton",
+        "ID": "startButton",
         "activate": "GameStart",
         "enabledWhen": "gameInactive"
       }

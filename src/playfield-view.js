@@ -1,4 +1,5 @@
-import { isPlayfieldHole, playfieldColumns, playfieldRows } from "./model.js";
+import { isBackboxRegion, isPlayfieldHole, playfieldColumns, playfieldRows } from "./model.js";
+import { positionBackboxRegion } from "./backbox-region.js";
 
 function screenLabel(name) {
   return String(name || "")
@@ -11,8 +12,10 @@ export function createPlayfieldBoard(onHole) {
   const template = document.querySelector("#playfield-board-template");
   const board = template.content.firstElementChild.cloneNode(true);
   const display = board.querySelector(".playfield-display");
+  const regions = board.querySelector(".playfield-display-regions");
   const actions = board.querySelector(".playfield-screen-actions");
   const emptyScreen = board.querySelector(".playfield-screen-empty");
+  const background = board.querySelector(".playfield-backbox-image");
   const holes = new Map();
   let displayFields = [];
   let actionButtons = [];
@@ -51,6 +54,12 @@ export function createPlayfieldBoard(onHole) {
   return {
     element: board,
     holes,
+    setBackboxImage(image) {
+      if (image && background.getAttribute("src") !== image) background.src = image;
+      if (!image) background.removeAttribute("src");
+      background.hidden = !image;
+      background.parentElement.classList.toggle("has-backbox-image", Boolean(image));
+    },
     setLocations(placements, selectedHole) {
       for (const [id, button] of holes) {
         const name = placements[id];
@@ -68,33 +77,46 @@ export function createPlayfieldBoard(onHole) {
         ? "Touchscreen"
         : "Touchscreen preview";
       displayFields = (bindings.display || []).map((binding, index) => {
-        const { element, object } = binding;
+        const { ID, object } = binding;
         const field = document.createElement("div");
         field.dataset.displayIndex = index;
         const label = document.createElement("dt");
         const value = document.createElement("dd");
-        label.textContent = screenLabel(element || object);
-        field.title = String(object ?? "");
+        label.textContent = binding.label ?? screenLabel(ID || object);
+        label.hidden = binding.label === "";
+        field.title = String(object ?? ID ?? "");
         field.append(label, value);
-        return { field, value, object, binding };
+        const positioned = isBackboxRegion(binding.region);
+        if (positioned) {
+          positionBackboxRegion(field, binding.region);
+          if (binding.label) field.classList.add("has-display-label");
+          if (runAction) {
+            field.tabIndex = 0;
+            field.setAttribute("aria-label", `${label.textContent || screenLabel(ID || object)}. Arrow keys move. Shift and arrow keys resize.`);
+          }
+        }
+        return { field, value, object, binding, positioned };
       });
       actionButtons = (bindings.actions || []).map((binding, index) => {
         const item = document.createElement("span");
         item.dataset.actionIndex = index;
         const button = document.createElement("button");
         button.type = "button";
-        const name = String(binding.activate || binding.element || "Action");
+        const name = String(binding.activate || binding.ID || "Action");
         button.textContent =
           name.toLowerCase() === "gamestart" ? "Start Game" : screenLabel(name);
         if (runAction) button.onclick = () => runAction(binding.activate);
         item.append(button);
         return { item, button, binding };
       });
-      display.replaceChildren(...displayFields.map(({ field }) => field));
+      display.replaceChildren(...displayFields.filter((entry) => !entry.positioned).map(({ field }) => field));
+      regions.replaceChildren(...displayFields.filter((entry) => entry.positioned).map(({ field }) => field));
       actions.replaceChildren(...actionButtons.map(({ item }) => item));
-      display.hidden = !displayFields.length;
+      display.hidden = !display.childElementCount;
       actions.hidden = !actionButtons.length;
-      emptyScreen.hidden = !display.hidden || !actions.hidden;
+      regions.hidden = !regions.childElementCount;
+      regions.parentElement.classList.toggle("has-backbox-regions", !regions.hidden);
+      emptyScreen.hidden = !display.hidden || !actions.hidden || !regions.hidden;
     },
     touchscreenItem(target) {
       const field = target.closest("[data-display-index]");
@@ -110,8 +132,16 @@ export function createPlayfieldBoard(onHole) {
       return null;
     },
     updateTouchscreen(readValue, canRun = () => false) {
-      for (const { object, value } of displayFields)
-        value.textContent = readValue(object);
+      for (const { binding, object, value } of displayFields) {
+        if (object === undefined) {
+          value.textContent = binding.label === undefined ? screenLabel(binding.ID) : "—";
+          continue;
+        }
+        const state = readValue(object);
+        if (state === true) value.textContent = binding.onText ?? "On";
+        else if (state === false) value.textContent = binding.offText ?? "Off";
+        else value.textContent = String(state ?? "—");
+      }
       for (const { button, binding } of actionButtons)
         button.disabled = !canRun(binding);
     },
@@ -236,9 +266,10 @@ export function createPlayfieldView(container, onPlacementChange, onCreate) {
       indicatorNames = new Set(indicators.map((name) => name.toLowerCase()));
       render();
       board.setTouchscreen(bindings);
+      board.setBackboxImage(bindings.backboxImage);
       const counterNames = new Set(counters.map((name) => name.toLowerCase()));
       board.updateTouchscreen((name) =>
-        counterNames.has(String(name).toLowerCase()) ? "0" : "Off",
+        counterNames.has(String(name).toLowerCase()) ? 0 : false,
       );
     },
   };

@@ -132,7 +132,7 @@ test("bad conditions, unknown methods and recursion stop with a visible error", 
 test("simulation never changes exported game definition and shared ports keep own colors", () => {
   const g = structuredClone(game);
   g.bindings.hardware.push({
-    name: "ARollover",
+    object: "ARollover",
     port: 17,
     kind: "led",
     modes: { On: "Red" },

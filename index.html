@@ -195,7 +195,7 @@
           <select id="object-port" disabled required></select>
         </div>
         <div id="object-display-field" hidden>
-          <label for="object-display">Backbox display element</label>
+          <label for="object-display">Backbox display ID</label>
           <input id="object-display" placeholder="Uses the indicator name if blank" disabled />
         </div>
         <p id="add-error" class="error-text" role="alert"></p>
@@ -213,12 +213,60 @@
       </div>
     </dialog>
     <div id="toast" role="status" hidden></div>
+    <dialog id="backbox-image-dialog" aria-labelledby="backbox-image-title">
+      <form>
+        <h2 id="backbox-image-title">Backbox image</h2>
+        <label for="backbox-image-file">Choose an image</label>
+        <input id="backbox-image-file" type="file" accept="image/*" />
+        <p id="backbox-image-help">Drag the image or use the arrow keys to position it, then adjust the zoom. The frame is 800 × 480.</p>
+        <canvas width="800" height="480" tabindex="0" aria-label="Position the backbox image" aria-describedby="backbox-image-help"></canvas>
+        <label for="backbox-image-zoom">Zoom</label>
+        <input id="backbox-image-zoom" type="range" min="1" max="4" step="0.01" value="1" disabled />
+        <p class="error-text" role="status" hidden></p>
+        <div class="confirm-actions">
+          <button type="button" data-remove>Remove image</button>
+          <button type="button" data-cancel>Cancel</button>
+          <button type="submit" class="primary" disabled>Use image</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="backbox-region-dialog" aria-labelledby="backbox-region-title">
+      <form>
+        <h2 id="backbox-region-title">Backbox display region</h2>
+        <label for="backbox-region-object">Counter or indicator</label>
+        <select id="backbox-region-object"></select>
+        <label for="backbox-region-label">Label (optional)</label>
+        <input id="backbox-region-label" type="text" />
+        <div class="backbox-indicator-text" hidden>
+          <label>On text <input name="onText" type="text" placeholder="On" /></label>
+          <label>Off text (optional) <input name="offText" type="text" /></label>
+        </div>
+        <p>Drag to draw a rectangle, or enter its position and size in pixels.</p>
+        <div class="backbox-region-preview" aria-hidden="true">
+          <img alt="" draggable="false" hidden />
+          <div class="backbox-region-selection" hidden></div>
+        </div>
+        <div class="backbox-region-inputs">
+          <label>X <input name="x" type="number" min="0" required /></label>
+          <label>Y <input name="y" type="number" min="0" required /></label>
+          <label>Width <input name="width" type="number" min="1" required /></label>
+          <label>Height <input name="height" type="number" min="1" required /></label>
+        </div>
+        <p class="error-text" role="status" hidden></p>
+        <div class="confirm-actions">
+          <button data-cancel type="button">Cancel</button>
+          <button class="primary" type="submit">Save region</button>
+        </div>
+      </form>
+    </dialog>
     <script type="module" src="/src/main.js"></script>
     <template id="playfield-board-template">
       <div class="playfield-holes" role="group" aria-label="Playfield sensor holes">
         <section class="playfield-touchscreen" aria-label="Touchscreen">
+          <img class="playfield-backbox-image" alt="" hidden />
           <h2>Touchscreen</h2>
           <dl class="playfield-display"></dl>
+          <dl class="playfield-display-regions" hidden></dl>
           <div class="playfield-screen-actions"></div>
           <p class="playfield-screen-empty" hidden>No touchscreen bindings</p>
         </section>

@@ -28,36 +28,111 @@ const redBaron = JSON.parse(
 
 test("the port picker excludes all occupied hardware ports", () => {
   const hardware = Array.from({ length: 17 }, (_, port) => ({ port, kind: "led" }));
-  const game = { hardwarePortCount: 20, bindings: { hardware } };
+  const game = { bindings: { hardwarePortCount: 20, hardware } };
   assert.deepEqual(availableHardwarePorts(game), [17, 18, 19]);
-  game.hardwarePortCount = 18;
+  game.bindings.hardwarePortCount = 18;
   assert.deepEqual(availableHardwarePorts(game), [17]);
   hardware.push({ port: 17, kind: "sensor" });
   assert.deepEqual(availableHardwarePorts(game), []);
   assert.deepEqual(availableHardwarePorts({}), Array.from({ length: 18 }, (_, port) => port));
-  assert.deepEqual(availableHardwarePorts({ hardwarePortCount: 0 }), []);
+  assert.deepEqual(availableHardwarePorts({ bindings: { hardwarePortCount: 0 } }), []);
 });
 
 test("a configured hardware port count bounds imported bindings", () => {
   const game = {
     name: "Port count",
     formatVersion: 1,
-    hardwarePortCount: 2,
     Rollovers: { Lane: "" },
-    bindings: { hardware: [{ port: 2, kind: "sensor", name: "Lane" }] },
+    bindings: { hardwarePortCount: 2, hardware: [{ port: 2, kind: "sensor", object: "Lane" }] },
   };
-  assert.throws(() => parseGameJson(JSON.stringify(game)), /outside hardwarePortCount/);
-  game.hardwarePortCount = 3;
-  assert.equal(parseGameJson(JSON.stringify(game)).hardwarePortCount, 3);
-  game.hardwarePortCount = 2.5;
+  assert.throws(() => parseGameJson(JSON.stringify(game)), /outside bindings\.hardwarePortCount/);
+  game.bindings.hardwarePortCount = 3;
+  assert.equal(parseGameJson(JSON.stringify(game)).bindings.hardwarePortCount, 3);
+  game.bindings.hardwarePortCount = 2.5;
   assert.throws(() => parseGameJson(JSON.stringify(game)), /nonnegative safe integer/);
-  delete game.hardwarePortCount;
+  delete game.bindings.hardwarePortCount;
   assert.equal(parseGameJson(JSON.stringify(game)).bindings.hardware[0].port, 2);
+});
+
+test("legacy hardware names migrate to object and retain placements", () => {
+  const game = parseGameJson(JSON.stringify({
+    name: "Legacy hardware",
+    formatVersion: 1,
+    Rollovers: { Lane: "" },
+    Indicators: ["Lamp"],
+    sensorLocations: { A1: "Lane" },
+    bindings: { hardware: [
+      { name: "Lane", port: 0, kind: "sensor", extra: "keep" },
+      { name: "Lane", object: "Lamp", port: 1, kind: "led", location: "B1" },
+    ] },
+  }));
+  assert.deepEqual(getSensorLocations(game), { A1: "Lane", B1: "Lamp" });
+  renameBindings(game, "Lane", "Ramp");
+  assert.equal(game.bindings.hardware[0].object, "Ramp");
+  assert.equal(game.bindings.hardware[0].extra, "keep");
+  assert(game.bindings.hardware.every((binding) => !Object.hasOwn(binding, "name")));
+});
+
+test("loading a legacy port count migrates it into bindings", () => {
+  const legacy = { name: "Older game", formatVersion: 1, hardwarePortCount: 24 };
+  const migrated = parseGameJson(JSON.stringify(legacy));
+  assert.deepEqual(migrated.bindings, { hardwarePortCount: 24 });
+  assert.equal(Object.hasOwn(migrated, "hardwarePortCount"), false);
+  const nested = parseGameJson(JSON.stringify({
+    ...legacy, bindings: { hardwarePortCount: 0, extra: "keep" },
+  }));
+  assert.deepEqual({ ...nested.bindings }, { hardwarePortCount: 0, extra: "keep" });
+  assert.equal(Object.hasOwn(nested, "hardwarePortCount"), false);
+});
+
+test("loading the six Red Baron displays adds labels and regions without changing bindings", () => {
+  const game = parseGameJson(JSON.stringify(redBaron));
+  const display = game.bindings.display;
+  assert.deepEqual(display.map(({ label }) => label), [
+    "Credits", "Ball Number", "Score", "Bonus", "Match Value", "Bonus Doubler",
+  ]);
+  assert.deepEqual(display.map(({ ID, object }) => ({ ID, object })), redBaron.bindings.display);
+  assert.equal(new Set(display.map(({ region }) => `${region.x},${region.y}`)).size, 6);
+  display[0].region.x += 1;
+  display[0].label = "Games";
+  display[1].label = "";
+  display[5].onText = "2×";
+  display[5].offText = "";
+  assert.equal(
+    JSON.stringify(parseGameJson(JSON.stringify(game)).bindings.display),
+    JSON.stringify(display),
+  );
+});
+
+test("legacy touchscreen identifiers load and export as ID", () => {
+  const old = structuredClone(redBaron);
+  for (const binding of [...old.bindings.display, ...old.bindings.actions]) {
+    binding.element = binding.ID;
+    delete binding.ID;
+  }
+  old.bindings.actions[0].ID = "newStart";
+  const game = parseGameJson(JSON.stringify(old));
+  assert.equal(game.bindings.display[0].ID, "credits");
+  assert.equal(game.bindings.actions[0].ID, "newStart");
+  assert(game.bindings.display.every((binding) => binding.region));
+  const workspace = new Blockly.Workspace();
+  try {
+    const originals = loadGame(workspace, game);
+    const exported = exportGame(workspace, game, originals);
+    assert([...exported.bindings.display, ...exported.bindings.actions].every(
+      (binding) => Object.hasOwn(binding, "ID") && !Object.hasOwn(binding, "element"),
+    ));
+  } finally {
+    workspace.dispose();
+  }
 });
 
 test("full Red Baron roundtrip preserves original handler source, maps, counters and extra fields", () => {
   const input = structuredClone(redBaron);
-  input.hardwarePortCount = 24;
+  input.bindings.hardwarePortCount = 24;
+  input.bindings.backboxImage = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRZkAAAAASUVORK5CYII=";
+  input.bindings.display[0].region = { x: 20, y: 30, width: 400, height: 70 };
+  input.bindings.display.push({ ID: "Box1", region: { x: 600, y: 30, width: 120, height: 70 } });
   input.editorExtension = { retained: ["custom", 42] };
   const workspace = new Blockly.Workspace();
   try {
@@ -68,6 +143,10 @@ test("full Red Baron roundtrip preserves original handler source, maps, counters
       JSON.stringify(exportGame(workspace, input, originals)),
     );
     assert.deepEqual(actual, input);
+    assert.equal(parseGameJson(JSON.stringify(actual)).bindings.backboxImage, input.bindings.backboxImage);
+    actual.bindings.display[0].region.width = 800;
+    assert.throws(() => parseGameJson(JSON.stringify(actual)), /needs a region inside/);
+    actual.bindings.display[0].region.width = 400;
     assert.equal(
       validateGame(actual).filter((issue) => issue.severity === "error").length,
       0,
@@ -151,8 +230,8 @@ test("uniquely matched legacy locations migrate to sensor hardware ports", () =>
     Rollovers: { Lane: "" },
     sensorLocations: { L1: "lane" },
     bindings: { hardware: [
-      { name: "Lane", port: 0, kind: "led" },
-      { name: "Lane", port: 3, kind: "sensorLed", extra: "keep" },
+      { object: "Lane", port: 0, kind: "led" },
+      { object: "Lane", port: 3, kind: "sensorLed", extra: "keep" },
     ] },
   }));
   assert.equal(game.sensorLocations, undefined);
@@ -176,9 +255,9 @@ test("ambiguous legacy locations survive until a sensor port is chosen", () => {
     Rollovers: { Lane: "", Spare: "", Unwired: "" },
     sensorLocations: { A1: "Lane", A2: "Spare", A3: "Spare", A4: "Unwired" },
     bindings: { hardware: [
-      { name: "Lane", port: 0, kind: "sensor" },
-      { name: "Lane", port: 1, kind: "sensor" },
-      { name: "Spare", port: 2, kind: "sensor" },
+      { object: "Lane", port: 0, kind: "sensor" },
+      { object: "Lane", port: 1, kind: "sensor" },
+      { object: "Spare", port: 2, kind: "sensor" },
     ] },
   };
   const unresolved = parseGameJson(JSON.stringify(game));
@@ -203,10 +282,10 @@ test("playfield indicator locations use LED ports and backbox indicators use dis
   const game = parseGameJson(JSON.stringify({
     name: "Indicator placements",
     formatVersion: 1,
-    hardwarePortCount: 1,
     Indicators: ["FieldLamp", "ScreenLamp"],
     bindings: {
-      hardware: [{ port: 0, kind: "led", name: "FieldLamp", location: "A1" }],
+      hardwarePortCount: 1,
+      hardware: [{ port: 0, kind: "led", object: "FieldLamp", location: "A1" }],
       display: [{ object: "ScreenLamp", element: "screenLamp" }],
     },
   }));
@@ -279,7 +358,7 @@ test("duplicate JSON keys, case collisions, invalid ports and malformed files ar
 test("shared logical names at different global ports survive import and export", () => {
   const game = structuredClone(redBaron);
   game.bindings.hardware.push({
-    name: "extraballwhenlit",
+    object: "extraballwhenlit",
     port: 17,
     kind: "sensorLed",
   });

@@ -159,7 +159,7 @@ export class Simulator {
           key(mode) === "detected" &&
           this.game.bindings?.hardware?.some(
             (binding) =>
-              binding.kind === "sensorLed" && key(binding.name) === key(obj.name),
+              binding.kind === "sensorLed" && key(binding.object) === key(obj.name),
           )
         ) {
           if (this.active()) this.detectedUntil.set(obj.name, this.time + 100);
@@ -354,7 +354,7 @@ export class Simulator {
   colors(name) {
     const obj = this.object(name);
     const bindings = (this.game.bindings?.hardware || []).filter(
-      (entry) => key(entry.name) === key(name) && entry.kind !== "sensor",
+      (entry) => key(entry.object) === key(name) && entry.kind !== "sensor",
     );
     const resolve = (modes, detected = false) => {
       const entries = Object.entries(modes || {});

@@ -13,6 +13,37 @@ const isObject = (value) =>
 
 export const playfieldColumns = "ABCDEFGHIJKL";
 export const playfieldRows = 9;
+export const backboxWidth = 800;
+export const backboxHeight = 480;
+
+export function isBackboxRegion(region) {
+  if (!isObject(region)) return false;
+  const { x, y, width, height } = region;
+  return [x, y, width, height].every(Number.isSafeInteger) &&
+    x >= 0 && y >= 0 && width > 0 && height > 0 &&
+    x + width <= backboxWidth && y + height <= backboxHeight;
+}
+
+function migrateBackboxDisplays(game) {
+  const layout = [
+    ["credits", "Credits"], ["ballnumber", "Ball Number"], ["score", "Score"],
+    ["bonus", "Bonus"], ["matchvalue", "Match Value"], ["bonusdoubler", "Bonus Doubler"],
+  ];
+  const display = game.bindings?.display || [];
+  const legacy = layout.map(([id]) =>
+    display.find((binding) => String(binding.ID).toLowerCase() === id),
+  );
+  if (!legacy.every(Boolean)) return;
+  for (const [index, binding] of legacy.entries()) {
+    binding.label ??= layout[index][1];
+    binding.region ??= {
+      x: 24 + (index % 3) * 256,
+      y: 88 + Math.floor(index / 3) * 108,
+      width: 240,
+      height: 96,
+    };
+  }
+}
 
 export function isPlayfieldHole(id) {
   return typeof id === "string" && /^(?:[A-K][1245678]|[ABDFGHIJ][39]|L1)$/.test(id);
@@ -23,11 +54,16 @@ const isSensorBinding = (binding) =>
 const canHaveLocation = (binding) => isSensorBinding(binding) || binding.kind === "led";
 export const defaultHardwarePortCount = 18;
 
+function configuredHardwarePortCount(game) {
+  const nested = game.bindings?.hardwarePortCount;
+  return nested === undefined ? game.hardwarePortCount : nested;
+}
+
 export function availableHardwarePorts(game) {
   const used = new Set(
     (game.bindings?.hardware || []).map((binding) => binding.port),
   );
-  const count = game.hardwarePortCount ?? defaultHardwarePortCount;
+  const count = configuredHardwarePortCount(game) ?? defaultHardwarePortCount;
   return Array.from({ length: count }, (_, port) => port).filter(
     (port) => !used.has(port),
   );
@@ -37,7 +73,7 @@ export function getSensorLocations(game) {
   const locations = { ...game.sensorLocations };
   for (const binding of game.bindings?.hardware || []) {
     if (canHaveLocation(binding) && isPlayfieldHole(binding.location))
-      locations[binding.location] = binding.name;
+      locations[binding.location] = binding.object;
   }
   return locations;
 }
@@ -61,11 +97,11 @@ export function migrateSensorLocations(game) {
     const key = name.toLowerCase();
     const occupying = claimed.get(hole);
     if (occupying) {
-      if (String(occupying.name).toLowerCase() === key) delete legacy[hole];
+      if (String(occupying.object).toLowerCase() === key) delete legacy[hole];
       continue;
     }
     if (legacyCounts.get(key) !== 1) continue;
-    const ports = sensors.filter((binding) => String(binding.name).toLowerCase() === key);
+    const ports = sensors.filter((binding) => String(binding.object).toLowerCase() === key);
     if (ports.length !== 1 || ports[0].location) continue;
     ports[0].location = hole;
     claimed.set(hole, ports[0]);
@@ -146,12 +182,32 @@ export function parseGameJson(source) {
         collection[name] = normalizeBehaviorCalls(body);
     }
   }
+  for (const [group, oldKey, key] of [
+    ["display", "element", "ID"],
+    ["actions", "element", "ID"],
+    ["hardware", "name", "object"],
+  ]) {
+    const entries = game?.bindings?.[group];
+    if (!Array.isArray(entries)) continue;
+    for (const binding of entries) {
+      if (!isObject(binding) || !Object.hasOwn(binding, oldKey)) continue;
+      if (!Object.hasOwn(binding, key)) binding[key] = binding[oldKey];
+      delete binding[oldKey];
+    }
+  }
   const errors = validateGame(game).filter(
     (issue) => issue.severity === "error",
   );
   if (errors.length)
     throw new Error(errors.map((issue) => issue.message).join("\n"));
+  if (Object.hasOwn(game, "hardwarePortCount")) {
+    const bindings = game.bindings ||= {};
+    if (!Object.hasOwn(bindings, "hardwarePortCount"))
+      bindings.hardwarePortCount = game.hardwarePortCount;
+    delete game.hardwarePortCount;
+  }
   migrateSensorLocations(game);
+  migrateBackboxDisplays(game);
   return game;
 }
 
@@ -164,10 +220,10 @@ export function validateGame(game) {
   if (typeof game.name !== "string" || !game.name.trim())
     add("A game name is required.");
   if (game.formatVersion !== 1) add("formatVersion must be 1.");
-  const portCount = game.hardwarePortCount;
+  const portCount = configuredHardwarePortCount(game);
   const validPortCount = Number.isSafeInteger(portCount) && portCount >= 0;
   if (portCount !== undefined && !validPortCount)
-    add("hardwarePortCount must be a nonnegative safe integer.");
+    add("bindings.hardwarePortCount must be a nonnegative safe integer.");
   const objects = new Map();
   for (const group of ["Counters", "Indicators", "Rollovers"]) {
     const data = game[group] ?? (group === "Rollovers" ? {} : []);
@@ -230,6 +286,10 @@ export function validateGame(game) {
     add("bindings must be an object.");
     return issues;
   }
+  const image = game.bindings?.backboxImage;
+  if (image !== undefined &&
+    (typeof image !== "string" || !/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)))
+    add("bindings.backboxImage must contain embedded JPEG or PNG image data.");
   const ports = new Set();
   const holes = new Set();
   for (const type of ["hardware", "display", "actions"]) {
@@ -247,12 +307,12 @@ export function validateGame(game) {
         if (!Number.isInteger(binding.port) || binding.port < 0)
           add("Hardware ports must be nonnegative integers.");
         else if (validPortCount && binding.port >= portCount)
-          add(`Hardware port ${binding.port} is outside hardwarePortCount (${portCount}).`);
+          add(`Hardware port ${binding.port} is outside bindings.hardwarePortCount (${portCount}).`);
         if (ports.has(binding.port))
           add(`Hardware port ${binding.port} is assigned more than once.`);
         ports.add(binding.port);
-        if (!objects.has(String(binding.name).toLowerCase()))
-          add(`Hardware name “${binding.name}” is undeclared.`);
+        if (!objects.has(String(binding.object).toLowerCase()))
+          add(`Hardware object “${binding.object}” is undeclared.`);
         if (Object.hasOwn(binding, "location")) {
           if (!canHaveLocation(binding))
             add("Only sensor and LED hardware bindings may have a location.");
@@ -265,9 +325,18 @@ export function validateGame(game) {
       }
       if (
         type === "display" &&
+        !(binding.object === undefined && isBackboxRegion(binding.region)) &&
         !objects.has(String(binding.object).toLowerCase())
       )
         add(`Display object “${binding.object}” is undeclared.`);
+      if (type === "display" && Object.hasOwn(binding, "region") && !isBackboxRegion(binding.region))
+        add(`Display ID "${binding.ID}" needs a region inside the ${backboxWidth} × ${backboxHeight} backbox.`);
+      if (type === "display") {
+        for (const field of ["label", "onText", "offText"]) {
+          if (Object.hasOwn(binding, field) && typeof binding[field] !== "string")
+            add(`Display ID "${binding.ID}" must use a string for ${field}.`);
+        }
+      }
     }
   }
   return issues;
@@ -277,19 +346,18 @@ export function emptyGame() {
   return {
     name: "Untitled game",
     formatVersion: 1,
-    hardwarePortCount: defaultHardwarePortCount,
     Counters: [],
     Indicators: [],
     Rollovers: {},
     Behaviors: {},
-    bindings: { hardware: [], display: [], actions: [] },
+    bindings: { hardwarePortCount: defaultHardwarePortCount, hardware: [], display: [], actions: [] },
   };
 }
 
 export function renameBindings(game, oldName, newName) {
   for (const binding of game.bindings?.hardware || []) {
-    if (binding.name?.toLowerCase() === oldName.toLowerCase())
-      binding.name = newName;
+    if (binding.object?.toLowerCase() === oldName.toLowerCase())
+      binding.object = newName;
   }
   for (const binding of game.bindings?.display || []) {
     if (binding.object?.toLowerCase() === oldName.toLowerCase())

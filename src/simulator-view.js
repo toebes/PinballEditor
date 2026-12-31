@@ -1,9 +1,16 @@
 import { Simulator } from "./simulator.js";
 import { createPlayfieldBoard, showPlayfieldMenu } from "./playfield-view.js";
-import { getSensorLocations, setPlayfieldLocation } from "./model.js";
+import { getSensorLocations, isBackboxRegion, setPlayfieldLocation } from "./model.js";
+import { createBackboxImageEditor } from "./backbox-image.js";
+import { adjustBackboxRegion, backboxPoint, createBackboxRegionEditor, positionBackboxRegion, regionBetween } from "./backbox-region.js";
+
+function definitionSignature(game) {
+  const { backboxImage, ...bindings } = game.bindings || {};
+  return JSON.stringify({ ...game, bindings: Object.keys(bindings).length ? bindings : undefined });
+}
 
 export function createSimulatorView(
-  container, getGame, onEdit, onPlacementChange, onUnplaceDisplay, onCreate,
+  container, getGame, onEdit, onPlacementChange, onUnplaceDisplay, onCreate, onBackboxImage, onBackboxRegion,
 ) {
   let runtime = null;
   let signature = "";
@@ -31,7 +38,15 @@ export function createSimulatorView(
   );
   const reset = element("button", "Reset simulation");
   reset.id = "reset-simulation";
-  header.append(heading, reset);
+  const imageEditor = createBackboxImageEditor(
+    document.querySelector("#backbox-image-dialog"), onBackboxImage,
+  );
+  const regionEditor = createBackboxRegionEditor(document.querySelector("#backbox-region-dialog"));
+  const editImage = element("button", "Backbox image…");
+  editImage.onclick = () => imageEditor.open(board.element.querySelector(".has-backbox-image") !== null);
+  const headerActions = element("div", undefined, "sim-heading-actions");
+  headerActions.append(editImage, reset);
+  header.append(heading, headerActions);
   const actionBar = element("div", undefined, "sim-actions");
   const status = element("p", undefined, "sim-status");
   status.setAttribute("role", "status");
@@ -53,10 +68,32 @@ export function createSimulatorView(
     triggerRollover(rollover);
     onEdit(rollover, "Rollover", true);
   });
+  const touchscreen = board.element.querySelector(".playfield-touchscreen");
+  touchscreen.tabIndex = -1;
+  const selection = element("div", undefined, "backbox-region-selection");
+  selection.hidden = true;
+  touchscreen.append(selection);
+  const drawingHelp = element("p", "Drag a rectangle on the backbox. Press Escape to cancel.", "sim-region-help");
+  drawingHelp.setAttribute("role", "status");
+  drawingHelp.hidden = true;
+  let drawing = false;
+  let drag;
+  let selectedRegion;
+  const resizeHandle = element("span", undefined, "backbox-region-resize");
+  resizeHandle.setAttribute("aria-hidden", "true");
+  resizeHandle.title = "Drag to resize";
   const menu = element("div", undefined, "playfield-menu");
   menu.setAttribute("popover", "auto");
   menu.setAttribute("role", "group");
   menu.setAttribute("aria-label", "Playfield actions");
+  const hiddenMenuTooltips = new Map();
+  function restoreMenuTooltips() {
+    for (const [target, title] of hiddenMenuTooltips) target.title = title;
+    hiddenMenuTooltips.clear();
+  }
+  menu.addEventListener("beforetoggle", (event) => {
+    if (event.newState === "closed") restoreMenuTooltips();
+  });
   const layout = element("div", undefined, "sim-playfield-layout");
   const controls = element("div", undefined, "sim-playfield-controls");
   const counterSection = element("section");
@@ -69,13 +106,118 @@ export function createSimulatorView(
   const diagnostics = element("div");
   diagnostics.append(actionBar, details);
   layout.append(board.element, controls);
-  container.append(header, status, changed, layout, diagnostics, menu);
+  container.append(header, status, changed, drawingHelp, layout, diagnostics, menu);
   const referenceHole = board.holes.values().next().value;
   const holeSizeObserver = new ResizeObserver(() => {
     const { width } = referenceHole.getBoundingClientRect();
     if (width > 0) controls.style.setProperty("--sim-lamp-diameter", `${width}px`);
   });
   holeSizeObserver.observe(referenceHole, { box: "border-box" });
+
+  function selectRegion(field) {
+    if (field === selectedRegion) return;
+    selectedRegion?.classList.remove("selected-backbox-region");
+    resizeHandle.remove();
+    selectedRegion = field;
+    if (field) {
+      field.classList.add("selected-backbox-region");
+      field.append(resizeHandle);
+    }
+  }
+
+  function clearDrag() {
+    const previous = drag;
+    drag = undefined;
+    selection.hidden = true;
+    if (previous?.field) positionBackboxRegion(previous.field, previous.item.binding.region);
+    if (previous && touchscreen.hasPointerCapture(previous.id))
+      touchscreen.releasePointerCapture(previous.id);
+  }
+
+  function setDrawing(enabled) {
+    clearDrag();
+    selectRegion(undefined);
+    drawing = enabled;
+    drawingHelp.hidden = !enabled;
+    touchscreen.classList.toggle("drawing-backbox-region", enabled);
+    if (enabled) touchscreen.focus({ preventScroll: true });
+  }
+  touchscreen.addEventListener("focusin", (event) => {
+    if (!drawing && event.target.matches(".playfield-display-regions [data-display-index]"))
+      selectRegion(event.target);
+  });
+  touchscreen.addEventListener("pointerdown", (event) => {
+    if (drag || event.button !== 0) return;
+    const field = drawing ? null : event.target.closest(".playfield-display-regions [data-display-index]");
+    if (!drawing) {
+      selectRegion(field);
+      if (!field) return;
+      field.focus({ preventScroll: true });
+    }
+    event.preventDefault();
+    touchscreen.setPointerCapture(event.pointerId);
+    drag = {
+      ...backboxPoint(touchscreen, event), id: event.pointerId, field,
+      item: field ? board.touchscreenItem(field) : null,
+      resize: event.target === resizeHandle,
+    };
+  });
+  function regionAtPointer(event) {
+    const point = backboxPoint(touchscreen, event);
+    return drag.field
+      ? adjustBackboxRegion(drag.item.binding.region, point.x - drag.x, point.y - drag.y, drag.resize)
+      : regionBetween(drag, point);
+  }
+  touchscreen.addEventListener("pointermove", (event) => {
+    if (drag?.id !== event.pointerId) return;
+    const region = regionAtPointer(event);
+    positionBackboxRegion(drag.field || selection, region);
+    if (!drag.field) selection.hidden = !isBackboxRegion(region);
+  });
+  touchscreen.addEventListener("pointerup", (event) => {
+    if (drag?.id !== event.pointerId) return;
+    const region = regionAtPointer(event);
+    const { item } = drag;
+    clearDrag();
+    if (item) {
+      commitRegionAdjustment(item, region);
+      return;
+    }
+    if (!isBackboxRegion(region)) return;
+    if (saveRegion(-1, undefined, region)) setDrawing(false);
+  });
+  touchscreen.addEventListener("lostpointercapture", (event) => {
+    if (drag?.id === event.pointerId) clearDrag();
+  });
+  container.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && (drawing || drag || selectedRegion)) {
+      event.preventDefault();
+      if (drawing) {
+        setDrawing(false);
+      } else if (drag) clearDrag();
+      else {
+        selectRegion(undefined);
+        touchscreen.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (!selectedRegion || event.target !== selectedRegion || drag) return;
+    const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    if (!Array.isArray(direction)) return;
+    event.preventDefault();
+    const item = board.touchscreenItem(selectedRegion);
+    const region = adjustBackboxRegion(item.binding.region, direction[0] * 4, direction[1] * 4, event.shiftKey);
+    commitRegionAdjustment(item, region);
+  });
+
+  function commitRegionAdjustment(item, region) {
+    const previous = item.binding.region;
+    if (["x", "y", "width", "height"].every((key) => previous[key] === region[key])) return;
+    if (saveRegion(item.index, item.binding.object, region)) {
+      const updated = touchscreen.querySelector(`.playfield-display-regions [data-display-index="${item.index}"]`);
+      updated?.focus({ preventScroll: true });
+    }
+  }
 
   function menuButton(label, action, disabled = false) {
     const button = element("button", label);
@@ -98,7 +240,7 @@ export function createSimulatorView(
     } else {
       placedRollovers.set(hole, name);
     }
-    signature = JSON.stringify(runtime.game);
+    signature = definitionSignature(runtime.game);
     board.setLocations(getSensorLocations(runtime.game));
     updateUnplacedControls();
     update();
@@ -106,45 +248,110 @@ export function createSimulatorView(
   function unplaceDisplay(index, binding) {
     if (!onUnplaceDisplay(index, binding)) return;
     runtime.game.bindings.display.splice(index, 1);
-    signature = JSON.stringify(runtime.game);
+    refreshDisplays();
+  }
+  function refreshDisplays() {
+    signature = definitionSignature(runtime.game);
+    selectRegion(undefined);
     setTouchscreen();
     renderCounters();
-    const indicator = indicators.get(runtime.objects.get(keyName(binding.object))?.name);
-    if (indicator) {
-      indicator.button.querySelector(".sim-locations")?.remove();
-      addLocations(indicator.button, locationLabels(runtime.game, binding.object));
+    for (const [name, { button }] of indicators) {
+      button.querySelector(".sim-locations")?.remove();
+      addLocations(button, locationLabels(runtime.game, name));
     }
     updateUnplacedControls();
     update();
   }
+  function saveRegion(index, object, region, appearance) {
+    const game = runtime.game;
+    const displays = game.bindings?.display || [];
+    const binding = onBackboxRegion(index, displays[index], object, region, appearance);
+    if (!binding) return false;
+    (game.bindings ||= {}).display = displays;
+    displays[index < 0 ? displays.length : index] = binding;
+    refreshDisplays();
+    return true;
+  }
+  function openRegionEditor(item) {
+    if (!runtime) return;
+    const { game } = runtime;
+    const currentObject = item.binding.object;
+    const names = currentObject === undefined ? availableRegionObjects(game).flatMap(([, names]) => names) : [currentObject];
+    const artwork = board.element.querySelector(".playfield-backbox-image").getAttribute("src");
+    regionEditor.open(names, game.Indicators || [], artwork, item.binding, (object, region, appearance) =>
+      saveRegion(item.index, object, { ...item.binding.region, ...region }, appearance),
+    );
+  }
+  function availableRegionObjects(game) {
+    const placed = new Set(Object.values(getSensorLocations(game)).map(keyName));
+    for (const { object } of game.bindings?.display || []) {
+      if (object !== undefined) placed.add(keyName(object));
+    }
+    return [["Counters", game.Counters], ["Indicators", game.Indicators]].map(
+      ([title, names]) => [title, (names || []).filter((name) => !placed.has(keyName(name)))],
+    );
+  }
+  function appendRegionAssignments(item) {
+    for (const [title, available] of availableRegionObjects(runtime.game)) {
+      const group = element("details");
+      group.append(element("summary", title));
+      group.open = available.length > 0;
+      for (const name of available)
+        group.append(menuButton(name, () => saveRegion(item.index, name, item.binding.region)));
+      if (!available.length)
+        group.append(element("span", `No unplaced ${title.toLowerCase()}`));
+      menu.append(group);
+    }
+  }
   board.element.oncontextmenu = (event) => {
     if (!runtime) return;
+    restoreMenuTooltips();
     if (event.target.closest(".playfield-touchscreen")) {
+      if (drawing) {
+        event.preventDefault();
+        return;
+      }
       const item = board.touchscreenItem(event.target);
       event.preventDefault();
       menu.replaceChildren();
+      const displayActions = element("details");
+      displayActions.open = true;
+      displayActions.append(element("summary", "Display Region Actions"));
+      if (!item) displayActions.append(menuButton("Add", () => setDrawing(true)));
+      const otherActions = element("details");
+      otherActions.open = true;
+      otherActions.append(element("summary", "Other Actions"));
+      if (!item)
+        otherActions.append(menuButton("Create Indicator…", () => onCreate({ kind: "Indicator", backbox: true })));
       if (item?.kind === "action") {
         const { binding } = item;
-        menu.append(
-          menuButton("Run action", () => runAction(binding.activate), !canRunAction(binding)),
-          menuButton("Open Blocks", () => onEdit(binding.activate, "Behavior")),
-        );
+        menu.append(menuButton("Run action", () => runAction(binding.activate), !canRunAction(binding)));
+        otherActions.append(menuButton("Open Blocks", () => onEdit(binding.activate, "Behavior")));
       } else if (item) {
         const { binding } = item;
-        const object = runtime.objects.get(keyName(binding.object));
+        const object = binding.object === undefined ? undefined : runtime.objects.get(keyName(binding.object));
+        const hasRegion = isBackboxRegion(binding.region);
+        if (hasRegion && binding.object === undefined) appendRegionAssignments(item);
+        if (binding.region || object?.kind === "counter" || (runtime.game.Indicators || []).includes(object?.name))
+          displayActions.append(menuButton("Edit", () => openRegionEditor(item)));
+        if (binding.object !== undefined) {
+          menu.prepend(menuButton("Unplace from backbox", () => {
+            if (hasRegion) saveRegion(item.index, undefined, binding.region);
+            else unplaceDisplay(item.index, binding);
+          }));
+        }
         if (object?.kind === "counter")
           menu.append(menuButton("Edit counter", () => onEdit(object.name, "Counter")));
-        else if (object) {
-          const kind = Object.hasOwn(runtime.game.Rollovers || {}, object.name)
-            ? "Rollover"
-            : "Indicator";
-          menu.append(menuButton("Open Blocks", () => onEdit(object.name, kind)));
-        }
-        menu.append(menuButton("Unplace from backbox", () => unplaceDisplay(item.index, binding)));
+        displayActions.append(menuButton("Delete", () => unplaceDisplay(item.index, binding)));
       }
-      menu.append(menuButton("Create indicator…", () =>
-        onCreate({ kind: "Indicator", backbox: true }),
-      ));
+      if (displayActions.childElementCount > 1) menu.append(displayActions);
+      if (otherActions.childElementCount > 1) menu.append(otherActions);
+      for (const target of touchscreen.querySelectorAll("[title]")) {
+        if (target.contains(event.target)) {
+          hiddenMenuTooltips.set(target, target.title);
+          target.removeAttribute("title");
+        }
+      }
       showPlayfieldMenu(menu, event, event.target);
       return;
     }
@@ -227,7 +434,9 @@ export function createSimulatorView(
   function updateUnplacedControls() {
     const placed = new Set([
       ...Object.values(getSensorLocations(runtime.game)).map(keyName),
-      ...(runtime.game.bindings?.display || []).map((binding) => keyName(binding.object)),
+      ...(runtime.game.bindings?.display || [])
+        .filter((binding) => binding.object !== undefined)
+        .map((binding) => keyName(binding.object)),
     ]);
     for (const [name, { card }] of indicators) {
       card.hidden = placed.has(keyName(name));
@@ -243,11 +452,7 @@ export function createSimulatorView(
       !runtime.error && runtime.active() &&
         (runtime.objects.has("gameactive") || started),
     );
-    board.updateTouchscreen((name) => {
-      const value = runtime.objects.get(keyName(name))?.value;
-      if (typeof value === "boolean") return value ? "On" : "Off";
-      return String(value ?? "—");
-    }, canRunAction);
+    board.updateTouchscreen((name) => runtime.objects.get(keyName(name))?.value, canRunAction);
     for (const [hole, name] of Object.entries(getSensorLocations(runtime.game))) {
       const object = runtime.objects.get(keyName(name));
       if (!object) continue;
@@ -300,14 +505,14 @@ export function createSimulatorView(
   function locationLabels(game, name) {
     const labels = [];
     for (const entry of game.bindings?.hardware || []) {
-      if (keyName(entry.name) !== keyName(name)) continue;
+      if (keyName(entry.object) !== keyName(name)) continue;
       labels.push({
         kind: "py32",
         text: `Port ${entry.port}${entry.kind === "sensor" ? " - sensor only" : ""}`,
       });
     }
     for (const entry of game.bindings?.display || []) {
-      if (keyName(entry.object) === keyName(name))
+      if (entry.object !== undefined && keyName(entry.object) === keyName(name))
         labels.push({ kind: "esp32", text: "GUI" });
     }
     return labels;
@@ -346,7 +551,9 @@ export function createSimulatorView(
     counterGrid.replaceChildren();
     counters.clear();
     const displayedNames = new Set(
-      (game.bindings?.display || []).map((binding) => keyName(binding.object)),
+      (game.bindings?.display || [])
+        .filter((binding) => binding.object !== undefined)
+        .map((binding) => keyName(binding.object)),
     );
     const counterNames = (game.Counters || []).filter(
       (name) => !displayedNames.has(keyName(name)),
@@ -369,7 +576,9 @@ export function createSimulatorView(
     started = false;
     const next = new Simulator(game);
     runtime = next;
-    signature = JSON.stringify(game);
+    setDrawing(false);
+    signature = definitionSignature(game);
+    board.setBackboxImage(game.bindings?.backboxImage);
     const rolloverNames = new Map(
       Object.keys(game.Rollovers || {}).map((name) => [keyName(name), name]),
     );
@@ -393,13 +602,13 @@ export function createSimulatorView(
     const addAction = (binding) => {
       const button = element(
         "button",
-        binding.element || binding.activate,
+        binding.ID || binding.activate,
       );
       button.onclick = () => runAction(binding.activate);
       addLocations(button, [
         {
-          kind: binding.element ? "esp32" : "internal",
-          text: binding.element ? "GUI" : "Simulator action",
+          kind: binding.ID ? "esp32" : "internal",
+          text: binding.ID ? "GUI" : "Simulator action",
         },
       ]);
       actions.push({ button, binding });
@@ -413,10 +622,10 @@ export function createSimulatorView(
     actionBar.hidden = !actions.length;
     const locationOrder = (name) => {
       const matches = (value) => keyName(value) === keyName(name);
-      if ((game.bindings?.display || []).some((entry) => matches(entry.object)))
+      if ((game.bindings?.display || []).some((entry) => entry.object !== undefined && matches(entry.object)))
         return [0, 0];
       const ports = (game.bindings?.hardware || [])
-        .filter((entry) => matches(entry.name))
+        .filter((entry) => matches(entry.object))
         .map((entry) => entry.port);
       return ports.length ? [1, Math.min(...ports)] : [2, 0];
     };
@@ -483,16 +692,19 @@ export function createSimulatorView(
   });
   return {
     enter(game = getGame()) {
-      if (!runtime || signature !== JSON.stringify(game)) load(game);
+      if (!runtime || signature !== definitionSignature(game)) load(game);
+      else board.setBackboxImage(game.bindings?.backboxImage);
       visible = true;
       previousTime = performance.now();
       update();
     },
     checkDefinition(game) {
-      changed.hidden = !runtime || signature === JSON.stringify(game);
+      board.setBackboxImage(game.bindings?.backboxImage);
+      changed.hidden = !runtime || signature === definitionSignature(game);
     },
     leave() {
       visible = false;
+      setDrawing(false);
       menu.hidePopover();
     },
     invalidate() {

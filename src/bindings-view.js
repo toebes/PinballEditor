@@ -1,9 +1,9 @@
-import { defaultHardwarePortCount, isPlayfieldHole, playfieldColumns, playfieldRows, renameBindings, renameSensorLocations, validIdentifier } from "./model.js";
+import { defaultHardwarePortCount, isBackboxRegion, isPlayfieldHole, playfieldColumns, playfieldRows, renameBindings, renameSensorLocations, validIdentifier } from "./model.js";
 
 const tables = [
   { title: "Playfield Rollovers and Indicators", columns: ["Port", "Location", "Name", "Kind"], groups: [["hardware", "Hardware", "Add hardware binding"]] },
-  { title: "Backbox", columns: ["Element", "Object"], groups: [["display", "Display", "Add display binding"]] },
-  { title: "Actions", columns: ["Element", "Behavior", "Enable when"], groups: [["actions", "Action", "Add action binding"]] },
+  { title: "Backbox", columns: ["ID", "Object"], groups: [["display", "Display", "Add display binding"]] },
+  { title: "Actions", columns: ["ID", "Behavior", "Enable when"], groups: [["actions", "Action", "Add action binding"]] },
 ];
 
 export function createBindingsView(form, onChange) {
@@ -67,7 +67,7 @@ export function createBindingsView(form, onChange) {
     countInput.step = "1";
     countInput.min = "0";
     countInput.max = String(Number.MAX_SAFE_INTEGER);
-    countInput.value = portCountEdit ?? game.hardwarePortCount ?? defaultHardwarePortCount;
+    countInput.value = portCountEdit ?? draft.hardwarePortCount ?? defaultHardwarePortCount;
     const countLabel = document.createElement("label");
     countLabel.className = "binding-port-count";
     countLabel.append("Maximum supported ports", countInput);
@@ -189,14 +189,16 @@ export function createBindingsView(form, onChange) {
             };
             locationControls.set(entry, location);
             row.insertCell().append(location);
-            row.insertCell().append(field("Name", entry, "name"));
+            row.insertCell().append(field("Name", entry, "object"));
             row.insertCell().append(field("Kind", entry, "kind", {
               choices: [["sensor", "Sensor"], ["sensorLed", "Sensor + LED"], ["led", "LED"]],
             }));
           } else {
-            row.insertCell().append(field(`${type} element`, entry, "element"));
+            row.insertCell().append(field(`${type} ID`, entry, "ID"));
             if (key === "display") {
-              row.insertCell().append(field("Object", entry, "object", choices(displayNames)));
+              row.insertCell().append(field("Object", entry, "object", {
+                ...choices(displayNames), optional: isBackboxRegion(entry.region),
+              }));
             } else {
               row.insertCell().append(field("Behavior", entry, "activate", choices(behaviorNames)));
               row.insertCell().append(field("Enable when", entry, "enabledWhen", {
@@ -233,8 +235,8 @@ export function createBindingsView(form, onChange) {
 
   return {
     prepareHardwareChanges(definition) {
-      if (portCountEdit !== undefined) definition.hardwarePortCount = Number(portCountEdit);
       definition.bindings = structuredClone(draft);
+      if (portCountEdit !== undefined) definition.bindings.hardwarePortCount = Number(portCountEdit);
       const names = new Set([
         ...(definition.Counters || []),
         ...(definition.Indicators || []),
@@ -250,15 +252,15 @@ export function createBindingsView(form, onChange) {
       }
       const renames = new Map();
       for (const [entry, oldName] of originalNames) {
-        if (entry.name === oldName) continue;
+        if (entry.object === oldName) continue;
         const key = oldName.toLowerCase();
         const previous = renames.get(key);
         if (previous) {
-          if (previous.name !== entry.name) throw new Error(`Use one new name for all bindings of "${oldName}".`);
+          if (previous.name !== entry.object) throw new Error(`Use one new name for all bindings of "${oldName}".`);
           continue;
         }
-        reserveName(entry.name, oldName);
-        renames.set(key, { oldName, name: entry.name });
+        reserveName(entry.object, oldName);
+        renames.set(key, { oldName, name: entry.object });
       }
       for (const { oldName, name } of renames.values()) {
         const matches = (value) => value.toLowerCase() === oldName.toLowerCase();
@@ -276,7 +278,7 @@ export function createBindingsView(form, onChange) {
         renameSensorLocations(definition, oldName, name);
       }
       const declarations = [];
-      for (const { name, kind } of newHardware) {
+      for (const { object: name, kind } of newHardware) {
         reserveName(name);
         if (kind === "led") {
           (definition.Indicators ||= []).push(name);
@@ -296,7 +298,7 @@ export function createBindingsView(form, onChange) {
       game = nextGame;
       portCountEdit = undefined;
       draft = structuredClone(game.bindings || {});
-      for (const entry of draft.hardware || []) originalNames.set(entry, entry.name);
+      for (const entry of draft.hardware || []) originalNames.set(entry, entry.object);
       render();
     },
   };
