@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-- Pinball Studio is a standalone browser editor and simulator for Pinball Driver game definitions. Firmware, hardware upload, physical layout design, touchscreen layout authoring, and animated appearance tweening are outside the current application.
+- Pinball Studio is a browser editor and simulator for Pinball Driver game definitions. When hosted by an ESP32, its Machine menu uploads and retrieves saved game JSON through the same-origin game API. Firmware, physical layout design, touchscreen layout authoring, and animated appearance tweening are maintained separately.
 - Preserve the accuracy and consistency of pinball design data.
 - Maintain compatibility with existing saved projects and file formats.
 
@@ -38,6 +38,7 @@
 
 ## Shared Classes and Utilities
 
+- `src/machine.js` handles device identity, asynchronous upload confirmation and saved JSON retrieval. Keep import/export formats unchanged. The ESP32 must report the matching upload job saved before showing success; HTTP 202 alone does not confirm persistence. Browser file export and drafts remain independent.
 - Use `model.js` helpers `parseGameJson()` for imported text and drafts, `validateGame()` for in-memory definitions, `emptyGame()` for new definitions, and `validIdentifier()` for object names. `renameBindings()` handles hardware and display references. `main.js`'s `updateReferences()` also updates Blockly fields and action references.
 - Use `language.js`'s `parseProgram()`, `printProgram()`, and `printExpression()` for the shared handler syntax. The parser reports positional errors with `SyntaxErrorWithPosition`, which extends `Error`. Use `normalizeBehaviorCalls()` for legacy call migration.
 - In `blocks.js`, use `rootTypes`, `toolbox`, `loadGame()`, `exportGame()`, `setBody()`, `bodySource()`, and `renderWorkspace()` for existing Blockly conversion and rendering paths. Reuse `GameObjectField`, the module's `Blockly.FieldDropdown` subclass, for declaration-backed dropdowns. It reads current workspace declarations and retains imported values.
