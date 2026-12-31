@@ -14,19 +14,27 @@ test("sensor rate limit ignores chatter, preserves awards and is independent per
   const definition = structuredClone(game);
   definition.Rollovers.ARollover = "ScoreCounter.Add(5000);";
   definition.Rollovers.CRollover = "ScoreCounter.Add(1);";
+  definition.Behaviors["on-StartRound"] = definition.Behaviors["on-GameStart"];
+  definition.bindings.actions[0].activate = "StartRound";
   const sim = new Simulator(definition);
-  sim.run("GameStart");
+  sim.run("StartRound");
   for (let time = 0; time < 1000; time++) {
     if (time) sim.tick(1);
     sim.click("ARollover");
   }
   assert.equal(sim.get("ScoreCounter"), 50000);
+  const rampPort = definition.bindings.hardware.find(({ object }) => object === "ARollover").port;
+  sim.click("ARollover", rampPort);
+  assert.equal(sim.get("ScoreCounter"), 50000);
+  assert(sim.hasTimedWork);
   sim.click("CRollover");
   sim.click("ARollover", 23);
   assert.equal(sim.get("ScoreCounter"), 55001);
-  sim.run("GameStart");
+  sim.run("StartRound");
   sim.click("ARollover");
   assert.equal(sim.get("ScoreCounter"), 5000);
+  sim.tick(100);
+  assert.equal(sim.hasTimedWork, false);
   assert.equal(sim.error, "");
 });
 

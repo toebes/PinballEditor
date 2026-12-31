@@ -10,7 +10,20 @@ export async function machineStatus(fetcher = fetch) {
 }
 
 export async function sendGame(game, { fetcher = fetch, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
-  const json = JSON.stringify(game);
+  // API v1 uses the original binding keys. Browser drafts and exports use the editor keys.
+  const payload = structuredClone(game);
+  for (const [group, key, legacyKey] of [
+    ["hardware", "object", "name"],
+    ["display", "ID", "element"],
+    ["actions", "ID", "element"],
+  ]) {
+    for (const binding of payload.bindings?.[group] || []) {
+      if (!Object.hasOwn(binding, key)) continue;
+      binding[legacyKey] = binding[key];
+      delete binding[key];
+    }
+  }
+  const json = JSON.stringify(payload);
   if (new TextEncoder().encode(json).length > 32768)
     throw new Error("The machine accepts game definitions up to 32 KiB.");
   await machineStatus(fetcher);

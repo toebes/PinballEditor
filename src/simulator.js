@@ -1,5 +1,6 @@
 import { parseProgram, normalizeBehaviorCalls } from "./language.js";
 
+const arrivalDebounceMs = 100;
 const key = (value) => String(value).toLowerCase();
 const integer = (value) => {
   if (!Number.isSafeInteger(value)) throw new Error("Expected a safe integer.");
@@ -67,7 +68,7 @@ export class Simulator {
     return !this.objects.has("gameactive") || this.get("GameActive");
   }
   get hasTimedWork() {
-    return !this.error && Boolean(this.pending || this.detectedUntil.size);
+    return !this.error && Boolean(this.pending || this.detectedUntil.size || this.arrivalTimes.size);
   }
   perform(factory) {
     if (this.error) return;
@@ -293,6 +294,9 @@ export class Simulator {
     for (const [name, due] of this.detectedUntil) {
       if (due <= this.time) this.detectedUntil.delete(name);
     }
+    for (const [input, lastArrival] of this.arrivalTimes) {
+      if (this.time - lastArrival >= arrivalDebounceMs) this.arrivalTimes.delete(input);
+    }
     this.budget = 10000;
     try {
       while (this.pending && this.pending.due <= this.time) {
@@ -326,12 +330,12 @@ export class Simulator {
   click(name, physicalPort = null) {
     const rollover = this.handlers.has("rollover:" + key(name));
     const mappedPort = (this.game.bindings?.hardware || []).find(
-      (binding) => key(binding.name) === key(name) && binding.kind !== "led",
+      (binding) => key(binding.object) === key(name) && binding.kind !== "led",
     )?.port;
     const input = physicalPort ?? mappedPort ?? key(name);
     const previous = this.arrivalTimes.get(input);
-    if (rollover && previous !== undefined && this.time - previous < 100) {
-      this.note(`${name}: ignored within 100 ms`);
+    if (rollover && previous !== undefined && this.time - previous < arrivalDebounceMs) {
+      this.note(`${name}: ignored within ${arrivalDebounceMs} ms`);
       return;
     }
     this.perform(
@@ -356,7 +360,7 @@ export class Simulator {
   }
   run(name) {
     const start = (this.game.bindings?.actions || []).find(
-      (binding) => binding.element === "startButton",
+      (binding) => binding.ID === "startButton",
     )?.activate || "GameStart";
     if (key(name) === key(start)) this.arrivalTimes.clear();
     this.perform(

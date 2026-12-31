@@ -8,10 +8,23 @@ const machine = (upload = { id: 0, state: "idle" }) => ({ device: "PinballDriver
 test("sending waits for validated persistence, not just HTTP acceptance", async () => {
   const calls = [], replies = [response(200, machine()), response(202, { requestId: 5 }),
     response(200, machine({ id: 5, state: "pending" })), response(200, { ...machine({ id: 5, state: "saved" }), name: "Red Baron" })];
-  const result = await sendGame({ name: "Red Baron" }, { fetcher: async (...args) => { calls.push(args); return replies.shift(); }, wait: async () => {} });
+  const game = { name: "Red Baron", bindings: {
+    hardware: [{ object: "Ramp", port: 1 }],
+    display: [{ ID: "score", object: "ScoreCounter" }],
+    actions: [{ ID: "startButton", activate: "GameStart" }],
+  } };
+  const result = await sendGame(game, { fetcher: async (...args) => { calls.push(args); return replies.shift(); }, wait: async () => {} });
   assert.equal(result.name, "Red Baron");
   assert.equal(calls[1][1].headers["Content-Type"], "application/json");
-  assert.equal(JSON.parse(calls[1][1].body).name, "Red Baron");
+  const payload = JSON.parse(calls[1][1].body);
+  assert.equal(payload.name, "Red Baron");
+  assert.deepEqual(payload.bindings, {
+    hardware: [{ name: "Ramp", port: 1 }],
+    display: [{ element: "score", object: "ScoreCounter" }],
+    actions: [{ element: "startButton", activate: "GameStart" }],
+  });
+  assert.equal(game.bindings.hardware[0].object, "Ramp");
+  assert.equal(game.bindings.display[0].ID, "score");
 });
 test("machine validation errors are shown and oversized games never reach the network", async () => {
   const replies = [response(200, machine()), response(202, { requestId: 1 }), response(200, machine({ id: 1, state: "error", message: "Unknown method" }))];

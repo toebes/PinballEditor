@@ -65,7 +65,7 @@ export function createSimulatorView(
   const board = createPlayfieldBoard((hole) => {
     const rollover = placedRollovers.get(hole);
     if (!rollover) return;
-    triggerRollover(rollover);
+    triggerRollover(rollover, hole);
     onEdit(rollover, "Rollover", true);
   });
   const touchscreen = board.element.querySelector(".playfield-touchscreen");
@@ -368,7 +368,7 @@ export function createSimulatorView(
       if (rollover)
         menu.append(menuButton(
           "Trigger rollover",
-          () => triggerRollover(rollover),
+          () => triggerRollover(rollover, hole),
           !!runtime.error,
         ));
       if (rollover || indicator)
@@ -427,8 +427,11 @@ export function createSimulatorView(
     if (keyName(name) === "gamestart") started = true;
     update();
   }
-  function triggerRollover(name) {
-    runtime.click(name);
+  function triggerRollover(name, hole) {
+    const port = hole === undefined ? undefined : runtime.game.bindings?.hardware?.find(
+      (binding) => binding.location === hole && binding.kind !== "led",
+    )?.port;
+    runtime.click(name, port);
     update();
   }
   function updateUnplacedControls() {
