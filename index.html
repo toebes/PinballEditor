@@ -26,6 +26,14 @@
         </button>
       </div>
       <input id="file" type="file" accept=".json,application/json" hidden />
+      <details class="machine-actions">
+        <summary>Machine</summary>
+        <div class="machine-menu">
+          <button id="send-machine">Send to machine</button>
+          <button id="read-machine">Open machine game</button>
+          <p id="machine-status" role="status">Use this menu from the editor hosted by your ESP32.</p>
+        </div>
+      </details>
     </header>
     <main class="shell blocks-view">
       <aside class="explorer">

@@ -3,6 +3,7 @@ import { createSimulatorView } from "./simulator-view.js";
 import { createPlayfieldView } from "./playfield-view.js";
 import { createBindingsView } from "./bindings-view.js";
 import "./style.css";
+import { sendGame, readMachineGame } from "./machine.js";
 import {
   Blockly,
   toolbox,
@@ -748,6 +749,33 @@ $("collapse").onclick = () => {
   $("collapse").textContent = collapse ? "Expand" : "Collapse";
 };
 $("open-file").onclick = () => $("file").click();
+$("send-machine").onclick = async () => {
+  $("send-machine").disabled = true;
+  try {
+    if (viewDirty) throw new Error("Apply edits in the current view before sending.");
+    $("machine-status").textContent = "Validating and saving on the machine...";
+    const status = await sendGame(checkedGame());
+    const message = `Saved ${status.name}. ${status.ready ? "Press START on the touchscreen." : status.message}`;
+    $("machine-status").textContent = message;
+    toast(message);
+  } catch (error) {
+    $("machine-status").textContent = error.message;
+    toast(error.message);
+  } finally { $("send-machine").disabled = false; }
+};
+$("read-machine").onclick = async () => {
+  $("read-machine").disabled = true;
+  try {
+    const game = parseGameJson(await readMachineGame());
+    if (await confirmReplace("Replace the current workspace with the machine's saved game? Export first to keep a separate copy.")) {
+      replaceGame(game); switchView("blocks");
+      $("machine-status").textContent = `Opened ${game.name} from the machine.`;
+      toast("Machine game opened");
+    }
+  } catch (error) {
+    $("machine-status").textContent = error.message; toast(error.message);
+  } finally { $("read-machine").disabled = false; }
+};
 $("file").onchange = async () => {
   const file = $("file").files[0];
   if (!file) return;

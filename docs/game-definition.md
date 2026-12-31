@@ -906,3 +906,7 @@ Specify the Tree tweening definition and JSON representation for animated appear
 ## Editor compatibility
 
 Older imported JSON and browser drafts are upgraded from `.Activate()` to `.Run()` outside quoted strings. New blocks and exports use `.Run()`. Sensor activation and the existing `bindings.actions[].activate` metadata field retain their physical-event and saved-format meanings; the referenced touchscreen behavior is now called with `.Run()`.
+
+### Sensor arrival timing
+
+Each physical sensor accepts at most one arrival every 100 ms. Earlier repeat arrivals are discarded without running the handler or interrupting a bonus payout; they are not queued and do not extend the interval. Different ports, including ports sharing a logical rollover name, have independent intervals. A new game clears the intervals. A held ball still requires departure and rearrival. The limit applies to sensor activations, not individual Add calls: one accepted activation may award 5,000 points in full.

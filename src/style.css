@@ -137,6 +137,11 @@ textarea {
   display: flex;
   gap: 9px;
 }
+.machine-actions { position: relative; flex-shrink: 0; font-size: 14px; }
+.machine-actions summary { cursor: pointer; padding: 8px 13px; border: 1px solid var(--line); border-radius: 6px; font-weight: 600; }
+.machine-menu { position: absolute; right: 0; top: 44px; z-index: 3000; width: 280px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: white; box-shadow: 0 8px 30px #223c5620; }
+.machine-menu button { width: 100%; margin-bottom: 8px; }
+.machine-menu p { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .primary span {
   margin-left: 12px;
 }

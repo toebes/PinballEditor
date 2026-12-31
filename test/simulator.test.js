@@ -10,6 +10,38 @@ const game = JSON.parse(
 );
 const create = () => new Simulator(game, { random: () => 0 });
 
+test("sensor rate limit ignores chatter, preserves awards and is independent per physical port", () => {
+  const definition = structuredClone(game);
+  definition.Rollovers.ARollover = "ScoreCounter.Add(5000);";
+  definition.Rollovers.CRollover = "ScoreCounter.Add(1);";
+  const sim = new Simulator(definition);
+  sim.run("GameStart");
+  for (let time = 0; time < 1000; time++) {
+    if (time) sim.tick(1);
+    sim.click("ARollover");
+  }
+  assert.equal(sim.get("ScoreCounter"), 50000);
+  sim.click("CRollover");
+  sim.click("ARollover", 23);
+  assert.equal(sim.get("ScoreCounter"), 55001);
+  sim.run("GameStart");
+  sim.click("ARollover");
+  assert.equal(sim.get("ScoreCounter"), 5000);
+  assert.equal(sim.error, "");
+});
+
+test("Get returns the complete counter value and rejects arguments", () => {
+  const definition = structuredClone(game);
+  definition.Behaviors["on-Read"] = "ScoreCounter.LimitTo(9007199254740991); ScoreCounter.Set(1234567890123456); BallStartScore.LimitTo(9007199254740991); BallStartScore.Set(ScoreCounter.Get());";
+  const sim = new Simulator(definition);
+  sim.run("Read");
+  assert.equal(sim.get("BallStartScore"), 1234567890123456);
+  definition.Behaviors["on-Read"] = "BallStartScore.Set(ScoreCounter.Get(1));";
+  const invalid = new Simulator(definition);
+  invalid.run("Read");
+  assert.match(invalid.error, /Get takes no arguments/);
+});
+
 test("Red Baron starts inactive, gates arrivals and starts via touchscreen action", () => {
   const sim = create();
   assert.equal(sim.error, "");
@@ -50,6 +82,7 @@ test("ramp advances through the configured scores and flashes on detection", () 
   sim.click("Ramp500Rollover");
   sim.tick(100);
   assert.equal(sim.colors("Ramp500Rollover")[0].color, "Blue");
+  sim.tick(100);
   sim.click("Ramp500Rollover");
   assert.equal(sim.get("RampValue"), 500);
   assert.equal(sim.get("ScoreCounter"), 1750);
@@ -61,6 +94,7 @@ test("timed bonus blocks drain continuation and new arrival finishes it before e
   sim.run("GameStart");
   sim.click("EntryRampRollover");
   sim.click("TopLaneLeftAdvRollover");
+  sim.tick(100);
   sim.click("TopLaneLeftAdvRollover");
   sim.click("BallDrain");
   assert.equal(sim.get("BallCounter"), 1);
@@ -158,11 +192,13 @@ test("BallDrain clears ball lights, restores ramp scoring, and consumes ShootAga
   sim.run("GameStart");
   sim.click("EntryRampRollover");
   sim.click("Ramp500Rollover");
+  sim.tick(100);
   sim.click("Ramp500Rollover");
   sim.click("ARollover");
   sim.click("CRollover");
   sim.click("ERollover");
   sim.click("ExtraBallWhenLit");
+  sim.tick(100);
   sim.click("ARollover");
   sim.click("CRollover");
   sim.click("BallDrain");
@@ -181,6 +217,7 @@ test("BallDrain clears ball lights, restores ramp scoring, and consumes ShootAga
   assert.equal(sim.get("BallStartScore"), score);
   sim.click("EntryRampRollover");
   assert.equal(sim.get("BallCounter"), 1);
+  sim.tick(100);
   sim.click("Ramp500Rollover");
   assert.equal(sim.get("ScoreCounter"), score + 500);
   sim.click("ERollover");

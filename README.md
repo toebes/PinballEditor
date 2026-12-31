@@ -4,6 +4,13 @@ A separate browser-based Blockly editor for Pinball Driver game definitions. The
 
 ## Game specification
 
+When the editor is served by a game-enabled ESP32, **Machine → Send to machine**
+saves the current definition on the machine and initializes its rules. It is
+loaded automatically after power-up; START begins play. **Open machine game**
+retrieves the saved JSON. Active games cannot be replaced mid-play. The machine
+validates before committing a replacement and requires PY32 1.7 sensor reports.
+See [game deployment and runtime](https://github.com/toebes/pinball-driver/blob/main/docs/game-runtime.md).
+
 Read the [game definition and language rules](docs/game-definition.md) on GitHub, or download the [Word edition](docs/Red%20Baron%20Game%20Play.docx). The [proposed JSON schema](docs/pinball-game.schema.json) describes the saved format.
 
 Explicit behavior calls use `.Run()`, such as `ACE.Run()`. Imports and existing browser drafts upgrade older `.Activate()` calls while preserving quoted strings. Physical activation events and the saved `bindings.actions[].activate` field are unchanged.
