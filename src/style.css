@@ -909,6 +909,9 @@ textarea {
   cursor: grab;
   touch-action: none;
 }
+.sim-game-active .playfield-display-regions [data-display-index] {
+  pointer-events: none;
+}
 .sim-playfield-layout .playfield-holes:not(.sim-game-active)
   .playfield-display-regions [data-display-index]:not(.selected-backbox-region) {
   outline: 2px solid #909090;
@@ -1566,7 +1569,7 @@ dialog form > .primary {
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  padding: 28px 10px 3px;
+  padding: 36px 10px 3px;
   min-width: 0;
   overflow: auto;
 }
@@ -1614,6 +1617,9 @@ dialog form > .primary {
 }
 .sim-light[aria-pressed="true"] {
   border-color: #758db9;
+}
+.sim-light:enabled:active .sim-lamp {
+  border-color: #3b82f6;
 }
 .simulator-view details {
   margin-top: 22px;

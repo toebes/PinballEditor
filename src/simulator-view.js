@@ -1,5 +1,5 @@
 import { Simulator } from "./simulator.js";
-import { createPlayfieldBoard, showPlayfieldMenu } from "./playfield-view.js";
+import { createPlayfieldBoard, isGameStartAction, showPlayfieldMenu } from "./playfield-view.js";
 import { getSensorLocations, isBackboxRegion, setPlayfieldLocation } from "./model.js";
 import { createBackboxImageEditor } from "./backbox-image.js";
 import { adjustBackboxRegion, backboxPoint, createBackboxRegionEditor, positionBackboxRegion, regionBetween } from "./backbox-region.js";
@@ -153,11 +153,12 @@ export function createSimulatorView(
     if (enabled) touchscreen.focus({ preventScroll: true });
   }
   touchscreen.addEventListener("focusin", (event) => {
-    if (!drawing && event.target.matches(".playfield-display-regions [data-display-index]"))
+    if (!board.element.classList.contains("sim-game-active") && !drawing &&
+      event.target.matches(".playfield-display-regions [data-display-index]"))
       selectRegion(event.target);
   });
   touchscreen.addEventListener("pointerdown", (event) => {
-    if (drag || event.button !== 0) return;
+    if (board.element.classList.contains("sim-game-active") || drag || event.button !== 0) return;
     const field = drawing ? null : event.target.closest(".playfield-display-regions [data-display-index]");
     if (!drawing) {
       selectRegion(field);
@@ -273,6 +274,7 @@ export function createSimulatorView(
     update();
   }
   function saveRegion(index, object, region, appearance) {
+    if (board.element.classList.contains("sim-game-active")) return false;
     const game = runtime.game;
     const displays = game.bindings?.display || [];
     const binding = onBackboxRegion(index, displays[index], object, region, appearance);
@@ -316,11 +318,12 @@ export function createSimulatorView(
     if (!runtime) return;
     restoreMenuTooltips();
     if (event.target.closest(".playfield-touchscreen")) {
-      if (drawing) {
+      const item = board.touchscreenItem(event.target);
+      if (drawing || (board.element.classList.contains("sim-game-active") && item?.kind !== "action")) {
         event.preventDefault();
+        menu.hidePopover();
         return;
       }
-      const item = board.touchscreenItem(event.target);
       event.preventDefault();
       menu.replaceChildren();
       const displayActions = element("details");
@@ -425,7 +428,9 @@ export function createSimulatorView(
   }
   function runAction(name) {
     runtime.run(name);
-    if (keyName(name) === "gamestart") started = true;
+    if (isGameStartAction({ activate: name }) || (runtime.game.bindings?.actions || []).some(
+      (binding) => keyName(binding.activate) === keyName(name) && isGameStartAction(binding),
+    )) started = true;
     update();
   }
   function triggerRollover(name, hole) {
@@ -448,12 +453,15 @@ export function createSimulatorView(
   }
   function update() {
     if (!runtime) return;
-    board.element.classList.toggle(
-      "sim-game-active",
-      !runtime.error && runtime.active() &&
-        (runtime.objects.has("gameactive") || started),
-    );
-    board.updateTouchscreen((name) => runtime.objects.get(keyName(name))?.value, canRunAction);
+    const gameActive = !runtime.error && runtime.active() &&
+      (runtime.objects.has("gameactive") || started);
+    board.element.classList.toggle("sim-game-active", gameActive);
+    if (gameActive) {
+      if (selectedRegion?.contains(document.activeElement)) touchscreen.focus({ preventScroll: true });
+      if (drawing || drag || selectedRegion) setDrawing(false);
+      regionEditor.close();
+    }
+    board.updateTouchscreen((name) => runtime.objects.get(keyName(name))?.value, canRunAction, gameActive);
     for (const [hole, name] of Object.entries(getSensorLocations(runtime.game))) {
       const object = runtime.objects.get(keyName(name));
       if (!object) continue;
@@ -680,7 +688,7 @@ export function createSimulatorView(
       actionBar.append(card);
     };
     for (const binding of game.bindings?.actions || []) {
-      if (keyName(binding.activate) !== "gamestart") addAction(binding);
+      if (!isGameStartAction(binding)) addAction(binding);
     }
     actionBar.hidden = !actions.length;
     const locationOrder = (name) => {

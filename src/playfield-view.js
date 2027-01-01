@@ -8,6 +8,11 @@ function screenLabel(name) {
     .replace(/^./, (letter) => letter.toUpperCase());
 }
 
+export function isGameStartAction(binding) {
+  return String(binding.ID).toLowerCase() === "startbutton" ||
+    String(binding.activate).toLowerCase() === "gamestart";
+}
+
 export function createPlayfieldBoard(onHole) {
   const template = document.querySelector("#playfield-board-template");
   const board = template.content.firstElementChild.cloneNode(true);
@@ -108,8 +113,7 @@ export function createPlayfieldBoard(onHole) {
         const button = document.createElement("button");
         button.type = "button";
         const name = String(binding.activate || binding.ID || "Action");
-        button.textContent =
-          name.toLowerCase() === "gamestart" ? "Start Game" : screenLabel(name);
+        button.textContent = isGameStartAction(binding) ? "Start Game" : screenLabel(name);
         if (runAction) button.onclick = () => runAction(binding.activate);
         item.append(button);
         return { item, button, binding };
@@ -136,8 +140,9 @@ export function createPlayfieldBoard(onHole) {
       }
       return null;
     },
-    updateTouchscreen(readValue, canRun = () => false) {
-      for (const { binding, object, value, positioned } of displayFields) {
+    updateTouchscreen(readValue, canRun = () => false, gameActive = false) {
+      for (const { binding, object, field, value, positioned } of displayFields) {
+        if (positioned && field.hasAttribute("tabindex")) field.tabIndex = gameActive ? -1 : 0;
         if (object === undefined) {
           value.textContent = binding.label === undefined ? screenLabel(binding.ID) : "—";
           continue;
@@ -151,8 +156,13 @@ export function createPlayfieldBoard(onHole) {
         else if (state === false) value.textContent = binding.offText ?? "Off";
         else value.textContent = String(state ?? "—");
       }
-      for (const { button, binding } of actionButtons)
+      for (const { button, binding } of actionButtons) {
         button.disabled = !canRun(binding);
+        if (isGameStartAction(binding)) {
+          const text = gameActive ? "Game Active" : "Start Game";
+          if (button.textContent !== text) button.textContent = text;
+        }
+      }
     },
   };
 }

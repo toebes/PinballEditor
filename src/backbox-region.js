@@ -164,6 +164,9 @@ export function createBackboxRegionEditor(dialog) {
   dialog.querySelector("[data-cancel]").onclick = () => dialog.close();
 
   return {
+    close() {
+      if (dialog.open) dialog.close();
+    },
     open(names, game, binding, save) {
       onSave = save;
       objectTypes = new Map([
