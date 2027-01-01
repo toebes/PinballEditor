@@ -9,5 +9,8 @@
 7. [x] **Store sensor locations on hardware bindings.** Store each resolved hole in `bindings.hardware[].location`. Preserve ambiguous legacy placements until a port is chosen in Bindings.
 8. [x] **Create a hardware binding from the Playfield dropdown.** Add a **New…** option to **Choose a rollover**. Use the selected hole as the location for the new binding. Let the user choose its rollover and an available global port, then verify that saving updates both the field and the exported bindings.
 9. [x] **Add a visual bindings editor.** Use the Bindings tab to create, edit, and remove hardware, display, and action bindings. Keep the raw JSON editor for advanced fields.
+10. [] When the last ball drains (aka game over) then the ballCounter display region should be hidden. And a "Game Over" message should replace it.  
+11. [] wrap text in the Display Area 
+12. [] create stand alone webpage so folks can play with the simulator.
 
 Items 7–9 share a data model. Settle the per-port location field and legacy migration before building the binding creation and editing forms.

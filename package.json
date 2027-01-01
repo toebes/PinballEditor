@@ -8,6 +8,7 @@
     "prebuild": "node tools/copy-blockly-media.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
+    "build:simulator": "node tools/build-simulator.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test"
   },

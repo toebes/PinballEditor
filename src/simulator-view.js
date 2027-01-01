@@ -12,6 +12,7 @@ function definitionSignature(game) {
 export function createSimulatorView(
   container, getGame, onEdit, onPlacementChange, onUnplaceDisplay, onCreate, onBackboxImage, onBackboxRegion, onDelete, onRename,
 ) {
+  const editable = typeof onEdit === "function";
   let runtime = null;
   let signature = "";
   let visible = false;
@@ -34,19 +35,25 @@ export function createSimulatorView(
     element("h2", "Playfield simulator"),
     element(
       "p",
-      "Click an assigned hole to send a ball arrival. Right-click for playfield actions.",
+      editable
+        ? "Click an assigned hole to send a ball arrival. Right-click for playfield actions."
+        : "Click Start Game on the backbox, then click an assigned hole or a rollover lamp to play.",
     ),
   );
   const reset = element("button", "Reset simulation");
   reset.id = "reset-simulation";
-  const imageEditor = createBackboxImageEditor(
-    document.querySelector("#backbox-image-dialog"), onBackboxImage,
-  );
-  const regionEditor = createBackboxRegionEditor(document.querySelector("#backbox-region-dialog"));
-  const editImage = element("button", "Backbox image…");
-  editImage.onclick = () => imageEditor.open(board.element.querySelector(".has-backbox-image") !== null);
+  const regionEditor = editable
+    ? createBackboxRegionEditor(document.querySelector("#backbox-region-dialog")) : null;
   const headerActions = element("div", undefined, "sim-heading-actions");
-  headerActions.append(editImage, reset);
+  if (editable) {
+    const imageEditor = createBackboxImageEditor(
+      document.querySelector("#backbox-image-dialog"), onBackboxImage,
+    );
+    const editImage = element("button", "Backbox image…");
+    editImage.onclick = () => imageEditor.open(board.element.querySelector(".has-backbox-image") !== null);
+    headerActions.append(editImage);
+  }
+  headerActions.append(reset);
   header.append(heading, headerActions);
   const actionBar = element("div", undefined, "sim-actions");
   const status = element("p", undefined, "sim-status");
@@ -67,7 +74,7 @@ export function createSimulatorView(
     const rollover = placedRollovers.get(hole);
     if (!rollover) return;
     triggerRollover(rollover, hole);
-    onEdit(rollover, "Rollover", true);
+    onEdit?.(rollover, "Rollover", true);
   });
   const touchscreen = board.element.querySelector(".playfield-touchscreen");
   touchscreen.tabIndex = -1;
@@ -105,11 +112,14 @@ export function createSimulatorView(
     const name = kind.toLowerCase();
     const section = element("section");
     const heading = element("div", undefined, "sim-unplaced-heading");
-    const create = element("button", "Create");
-    create.type = "button";
-    create.setAttribute("aria-label", "Create " + name);
-    create.onclick = () => onCreate({ kind });
-    heading.append(element("h3", "Unplaced " + name + "s"), create);
+    heading.append(element("h3", (editable ? "Unplaced " : "") + name + "s"));
+    if (editable) {
+      const create = element("button", "Create");
+      create.type = "button";
+      create.setAttribute("aria-label", "Create " + name);
+      create.onclick = () => onCreate({ kind });
+      heading.append(create);
+    }
     section.append(heading, grid);
     controls.append(section);
   }
@@ -158,7 +168,7 @@ export function createSimulatorView(
       selectRegion(event.target);
   });
   touchscreen.addEventListener("pointerdown", (event) => {
-    if (board.element.classList.contains("sim-game-active") || drag || event.button !== 0) return;
+    if (!editable || board.element.classList.contains("sim-game-active") || drag || event.button !== 0) return;
     const field = drawing ? null : event.target.closest(".playfield-display-regions [data-display-index]");
     if (!drawing) {
       selectRegion(field);
@@ -315,7 +325,7 @@ export function createSimulatorView(
     }
   }
   board.element.oncontextmenu = (event) => {
-    if (!runtime) return;
+    if (!editable || !runtime) return;
     restoreMenuTooltips();
     if (event.target.closest(".playfield-touchscreen")) {
       const item = board.touchscreenItem(event.target);
@@ -459,7 +469,7 @@ export function createSimulatorView(
     if (gameActive) {
       if (selectedRegion?.contains(document.activeElement)) touchscreen.focus({ preventScroll: true });
       if (drawing || drag || selectedRegion) setDrawing(false);
-      regionEditor.close();
+      regionEditor?.close();
     }
     board.updateTouchscreen((name) => runtime.objects.get(keyName(name))?.value, canRunAction, gameActive);
     for (const [hole, name] of Object.entries(getSensorLocations(runtime.game))) {
@@ -561,6 +571,12 @@ export function createSimulatorView(
   }
   function editableName(name, kind, state) {
     const heading = element("div", undefined, "sim-item-heading");
+    if (!editable) {
+      const label = element("span", name, "sim-item-name");
+      if (state) label.append(state);
+      heading.append(label);
+      return heading;
+    }
     const button = element("button", undefined, "sim-item-name");
     button.type = "button";
     const text = document.createTextNode(renamedObjects.get(name) ?? name);
@@ -615,7 +631,7 @@ export function createSimulatorView(
     const touchscreenActions = !configuredActions.length && hasStartBehavior
       ? [{ activate: "GameStart", enabledWhen: "gameInactive" }]
       : configuredActions;
-    board.setTouchscreen({ ...bindings, actions: touchscreenActions }, runAction);
+    board.setTouchscreen({ ...bindings, actions: touchscreenActions }, runAction, editable);
   }
   function renderCounters() {
     const game = runtime.game;
@@ -634,7 +650,8 @@ export function createSimulatorView(
       const output = element("output", undefined, "sim-counter-value");
       output.setAttribute("aria-live", "off");
       output.setAttribute("aria-label", name + " value");
-      label.append(editableName(name, "Counter"), output, objectActions(name, "Counter"));
+      label.append(editableName(name, "Counter"), output);
+      if (editable) label.append(objectActions(name, "Counter"));
       addLocations(label, locationLabels(game, name));
       counterGrid.append(label);
       counters.set(name, output);
@@ -684,7 +701,8 @@ export function createSimulatorView(
       ]);
       actions.push({ button, binding });
       const card = element("div", undefined, "sim-action-card");
-      card.append(button, editButton(binding.activate, "Behavior"));
+      card.append(button);
+      if (editable) card.append(editButton(binding.activate, "Behavior"));
       actionBar.append(card);
     };
     for (const binding of game.bindings?.actions || []) {
@@ -732,8 +750,8 @@ export function createSimulatorView(
       card.append(
         button,
         editableName(name, kind, state),
-        objectActions(name, kind),
       );
+      if (editable) card.append(objectActions(name, kind));
       const grid = rollover ? rolloverGrid : indicatorGrid;
       grid.append(card);
       indicators.set(name, { card, button, lamps, state, rollover });

@@ -1601,6 +1601,15 @@ dialog form > .primary {
   left: 11px;
   right: 68px;
 }
+.sim-player .sim-item-heading {
+  padding-right: 0;
+}
+.sim-player .sim-light-card .sim-item-heading {
+  right: 11px;
+}
+.sim-player .sim-item-name {
+  display: block;
+}
 .sim-lamps {
   display: flex;
   justify-content: center;

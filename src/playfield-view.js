@@ -77,7 +77,7 @@ export function createPlayfieldBoard(onHole) {
         button.classList.toggle("assigned", Boolean(name));
       }
     },
-    setTouchscreen(bindings, runAction) {
+    setTouchscreen(bindings, runAction, editable = Boolean(runAction)) {
       board.querySelector("h2").hidden = Boolean(runAction);
       displayFields = (bindings.display || []).map((binding, index) => {
         const { ID, object } = binding;
@@ -100,7 +100,7 @@ export function createPlayfieldBoard(onHole) {
           if (binding.borderStyle === "solid" || binding.borderStyle === "double")
             field.dataset.borderStyle = binding.borderStyle;
           if (binding.label) field.classList.add("has-display-label");
-          if (runAction) {
+          if (editable) {
             field.tabIndex = 0;
             field.setAttribute("aria-label", `${label.textContent || screenLabel(ID || object)}. Arrow keys move. Shift and arrow keys resize.`);
           }
