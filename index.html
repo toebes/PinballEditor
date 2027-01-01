@@ -36,6 +36,21 @@
       </details>
     </header>
     <main class="shell blocks-view">
+      <nav class="editor-toolbar" aria-label="Editor views">
+        <div class="tabs">
+          <button class="tab" data-view="simulator">Simulator</button
+          ><button class="tab" data-view="bindings">Bindings</button
+          ><button class="tab" data-view="playfield">Playfield</button
+          ><button class="tab" data-view="split">Split view</button
+          ><button class="tab active" data-view="blocks">Blocks</button
+          ><button class="tab" data-view="json">Game JSON</button>
+        </div>
+        <div class="canvas-actions">
+          <button id="arrange">Reset view</button
+          ><button id="collapse">Collapse</button
+          ><button id="fit">Fit</button>
+        </div>
+      </nav>
       <aside class="explorer">
         <div class="panel-heading">
           <h1>Game objects</h1>
@@ -61,21 +76,6 @@
         </div>
       </aside>
       <section class="editor">
-        <nav class="editor-toolbar" aria-label="Editor views">
-          <div class="tabs">
-            <button class="tab active" data-view="blocks">Blocks</button
-            ><button class="tab" data-view="json">Game JSON</button
-            ><button class="tab" data-view="bindings">Bindings</button
-            ><button class="tab" data-view="playfield">Playfield</button
-            ><button class="tab" data-view="simulator">Simulator</button
-            ><button class="tab" data-view="split">Split view</button>
-          </div>
-          <div class="canvas-actions">
-            <button id="arrange">Reset view</button
-            ><button id="collapse">Collapse</button
-            ><button id="fit">Fit</button>
-          </div>
-        </nav>
         <div class="editor-content">
           <section class="blocks-pane">
             <div class="workspace-label" id="workspace-label">

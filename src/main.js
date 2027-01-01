@@ -30,6 +30,12 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const embeddedGame = $("simulator-game");
+const standaloneViews = new Set(["simulator", "split", "json"]);
+if (embeddedGame) {
+  for (const tab of document.querySelectorAll("[data-view]")) {
+    tab.hidden = !standaloneViews.has(tab.dataset.view);
+  }
+}
 const storageKey = embeddedGame?.dataset.draftKey ?? "pinball-studio-draft-v1";
 let base = emptyGame();
 let originals = new Map();
@@ -363,7 +369,7 @@ function selectRoot(root, center = true) {
     else focusCanvas();
     root.select();
     if (center) {
-      if (currentView !== "split") switchView("blocks");
+      if (currentView !== "split") switchView(embeddedGame ? "split" : "blocks");
       if (showAllObjects) workspace.centerOnBlock(root.id);
       else workspace.scroll(0, 0);
     }
@@ -560,6 +566,7 @@ function arrange() {
   workspace.scroll(0, 0);
 }
 function switchView(view) {
+  if (embeddedGame && !standaloneViews.has(view)) view = "simulator";
   if (view === currentView && viewDirty) return;
   if (viewDirty && view !== currentView) {
     toast("Apply or discard the edits in this view first.");

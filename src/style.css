@@ -148,6 +148,7 @@ textarea {
 .shell {
   display: grid;
   grid-template-columns: 246px minmax(350px, 1fr) 320px;
+  grid-template-rows: auto minmax(0, 1fr);
   height: calc(100dvh - 80px);
   min-height: 520px;
 }
@@ -291,6 +292,7 @@ textarea {
   min-height: 0;
 }
 .editor-toolbar {
+  grid-column: 1 / -1;
   height: 59px;
   flex-shrink: 0;
   display: flex;
