@@ -10,7 +10,7 @@ function definitionSignature(game) {
 }
 
 export function createSimulatorView(
-  container, getGame, onEdit, onPlacementChange, onUnplaceDisplay, onCreate, onBackboxImage, onBackboxRegion,
+  container, getGame, onEdit, onPlacementChange, onUnplaceDisplay, onCreate, onBackboxImage, onBackboxRegion, onDelete, onRename,
 ) {
   let runtime = null;
   let signature = "";
@@ -20,6 +20,7 @@ export function createSimulatorView(
   let placedRollovers = new Map();
   const counters = new Map();
   const indicators = new Map();
+  const renamedObjects = new Map();
   const actions = [];
   const element = (tag, text, className) => {
     const el = document.createElement(tag);
@@ -96,13 +97,22 @@ export function createSimulatorView(
   });
   const layout = element("div", undefined, "sim-playfield-layout");
   const controls = element("div", undefined, "sim-playfield-controls");
-  const counterSection = element("section");
-  counterSection.append(element("h3", "Unplaced counters"), counterGrid);
-  const indicatorSection = element("section");
-  indicatorSection.append(element("h3", "Unplaced indicators"), indicatorGrid);
-  const rolloverSection = element("section");
-  rolloverSection.append(element("h3", "Unplaced rollovers"), rolloverGrid);
-  controls.append(counterSection, indicatorSection, rolloverSection);
+  for (const [kind, grid] of [
+    ["Counter", counterGrid],
+    ["Indicator", indicatorGrid],
+    ["Rollover", rolloverGrid],
+  ]) {
+    const name = kind.toLowerCase();
+    const section = element("section");
+    const heading = element("div", undefined, "sim-unplaced-heading");
+    const create = element("button", "Create");
+    create.type = "button";
+    create.setAttribute("aria-label", "Create " + name);
+    create.onclick = () => onCreate({ kind });
+    heading.append(element("h3", "Unplaced " + name + "s"), create);
+    section.append(heading, grid);
+    controls.append(section);
+  }
   const diagnostics = element("div");
   diagnostics.append(actionBar, details);
   layout.append(board.element, controls);
@@ -277,8 +287,7 @@ export function createSimulatorView(
     const { game } = runtime;
     const currentObject = item.binding.object;
     const names = currentObject === undefined ? availableRegionObjects(game).flatMap(([, names]) => names) : [currentObject];
-    const artwork = board.element.querySelector(".playfield-backbox-image").getAttribute("src");
-    regionEditor.open(names, game.Indicators || [], artwork, item.binding, (object, region, appearance) =>
+    regionEditor.open(names, game, item.binding, (object, region, appearance) =>
       saveRegion(item.index, object, { ...item.binding.region, ...region }, appearance),
     );
   }
@@ -340,8 +349,6 @@ export function createSimulatorView(
             else unplaceDisplay(item.index, binding);
           }));
         }
-        if (object?.kind === "counter")
-          menu.append(menuButton("Edit counter", () => onEdit(object.name, "Counter")));
         displayActions.append(menuButton("Delete", () => unplaceDisplay(item.index, binding)));
       }
       if (displayActions.childElementCount > 1) menu.append(displayActions);
@@ -365,19 +372,13 @@ export function createSimulatorView(
       const indicator = (runtime.game.Indicators || []).find(
         (item) => keyName(item) === keyName(name),
       );
-      if (rollover)
-        menu.append(menuButton(
-          "Trigger rollover",
-          () => triggerRollover(rollover, hole),
-          !!runtime.error,
-        ));
+      menu.append(menuButton("Unplace from field", () =>
+        changePlacement(hole, null, name),
+      ));
       if (rollover || indicator)
         menu.append(menuButton("Open Blocks", () =>
           onEdit(rollover || indicator, rollover ? "Rollover" : "Indicator"),
         ));
-      menu.append(menuButton("Unplace from field", () =>
-        changePlacement(hole, null, name),
-      ));
     } else {
       const placedNames = new Set(placedRollovers.values());
       const unplaced = Object.keys(runtime.game.Rollovers || {}).filter(
@@ -444,9 +445,6 @@ export function createSimulatorView(
     for (const [name, { card }] of indicators) {
       card.hidden = placed.has(keyName(name));
     }
-    indicatorSection.hidden = !indicatorGrid.querySelector(".sim-light-card:not([hidden])");
-    rolloverSection.hidden = !rolloverGrid.querySelector(".sim-light-card:not([hidden])");
-    controls.hidden = counterSection.hidden && indicatorSection.hidden && rolloverSection.hidden;
   }
   function update() {
     if (!runtime) return;
@@ -537,6 +535,68 @@ export function createSimulatorView(
     button.onclick = () => onEdit(name, kind);
     return button;
   }
+  function objectActions(name, kind) {
+    const currentName = () => renamedObjects.get(name) ?? name;
+    const actions = element("div", undefined, "sim-object-actions");
+    const remove = element("button", "\u{1F5D1}\uFE0E");
+    remove.type = "button";
+    remove.title = "Delete " + name;
+    remove.setAttribute("aria-label", remove.title);
+    remove.onclick = () => onDelete(currentName(), kind);
+    if (kind !== "Counter") {
+      const edit = editButton(name, kind, true);
+      edit.onclick = () => onEdit(currentName(), kind);
+      actions.append(edit);
+    }
+    actions.append(remove);
+    return actions;
+  }
+  function editableName(name, kind, state) {
+    const heading = element("div", undefined, "sim-item-heading");
+    const button = element("button", undefined, "sim-item-name");
+    button.type = "button";
+    const text = document.createTextNode(renamedObjects.get(name) ?? name);
+    const input = element("input");
+    input.type = "text";
+    input.hidden = true;
+    input.setAttribute("aria-label", `Rename ${kind.toLowerCase()}`);
+    button.append(text);
+    if (state) button.append(state);
+    function updateName() {
+      button.title = `Rename ${text.data}`;
+      button.setAttribute("aria-label", button.title);
+    }
+    updateName();
+    function close(keepFocus) {
+      button.hidden = false;
+      input.hidden = true;
+      if (keepFocus) button.focus();
+    }
+    button.onclick = () => {
+      input.value = text.data;
+      button.hidden = true;
+      input.hidden = false;
+      input.focus();
+      input.select();
+    };
+    input.onblur = () => close(false);
+    input.onkeydown = (event) => {
+      if (event.key !== "Enter" && event.key !== "Escape") return;
+      event.preventDefault();
+      if (event.key === "Enter") {
+        const next = input.value.trim();
+        if (next !== text.data) {
+          if (!onRename(text.data, kind, next)) return;
+          renamedObjects.set(name, next);
+          text.data = next;
+          updateName();
+        }
+      }
+      close(true);
+    };
+    heading.append(button, input);
+    return heading;
+  }
   function setTouchscreen() {
     const game = runtime.game;
     const bindings = game.bindings || {};
@@ -561,13 +621,12 @@ export function createSimulatorView(
     const counterNames = (game.Counters || []).filter(
       (name) => !displayedNames.has(keyName(name)),
     );
-    counterSection.hidden = !counterNames.length;
     for (const name of counterNames) {
       const label = element("div", undefined, "sim-counter");
       const output = element("output", undefined, "sim-counter-value");
       output.setAttribute("aria-live", "off");
       output.setAttribute("aria-label", name + " value");
-      label.append(element("span", name, "sim-item-name"), output);
+      label.append(editableName(name, "Counter"), output, objectActions(name, "Counter"));
       addLocations(label, locationLabels(game, name));
       counterGrid.append(label);
       counters.set(name, output);
@@ -579,6 +638,7 @@ export function createSimulatorView(
     started = false;
     const next = new Simulator(game);
     runtime = next;
+    renamedObjects.clear();
     setDrawing(false);
     signature = definitionSignature(game);
     board.setBackboxImage(game.bindings?.backboxImage);
@@ -655,16 +715,16 @@ export function createSimulatorView(
         lampRow.append(lamp);
         return lamp;
       });
-      const label = element("span", name, "sim-item-name");
       const state = element("span");
-      label.append(state);
-      button.append(label, lampRow);
+      const kind = rollover ? "Rollover" : "Indicator";
+      button.append(lampRow);
       addLocations(button, locationLabels(game, name));
       if (rollover) button.onclick = () => triggerRollover(name);
       const card = element("div", undefined, "sim-light-card");
       card.append(
         button,
-        editButton(name, rollover ? "Rollover" : "Indicator", true),
+        editableName(name, kind, state),
+        objectActions(name, kind),
       );
       const grid = rollover ? rolloverGrid : indicatorGrid;
       grid.append(card);

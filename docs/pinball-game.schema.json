@@ -168,12 +168,20 @@
         },
         "onText": {
           "type": "string",
-          "description": "Optional text to show when the bound indicator is On. Defaults to On."
+          "description": "Optional text to show when the bound indicator is On. Defaults to On. An empty string hides this state."
         },
         "offText": {
           "type": "string",
           "description": "Optional text to show when the bound indicator is Off. Defaults to Off. An empty string hides this state."
         },
+        "backgroundColor": { "type": "string", "pattern": "^(#[0-9A-Fa-f]{6}|transparent)$" },
+        "labelColor": { "type": "string", "pattern": "^(#[0-9A-Fa-f]{6}|transparent)$" },
+        "labelAlign": { "enum": ["left", "center", "right"] },
+        "valueColor": { "type": "string", "pattern": "^(#[0-9A-Fa-f]{6}|transparent)$" },
+        "valueAlign": { "enum": ["left", "center", "right"] },
+        "borderStyle": { "enum": ["none", "solid", "double"] },
+        "onTextColor": { "type": "string", "pattern": "^(#[0-9A-Fa-f]{6}|transparent)$" },
+        "offTextColor": { "type": "string", "pattern": "^(#[0-9A-Fa-f]{6}|transparent)$" },
         "region": {
           "type": "object",
           "description": "Optional display rectangle in pixels from the top-left of the 800 by 480 backbox. The entire rectangle must fit inside the backbox.",

@@ -86,13 +86,7 @@ const simulatorView = createSimulatorView(
       return;
     }
     const wanted = kind === "Behavior" ? "on-" + name : name;
-    const root = workspace
-      .getTopBlocks(false)
-      .find(
-        (block) =>
-          rootTypes[block.type] === kind &&
-          block.getFieldValue("NAME").toLowerCase() === wanted.toLowerCase(),
-      );
+    const root = findObjectRoot(wanted, kind);
     if (!root) {
       toast("No Blockly component found for " + name);
       return;
@@ -181,6 +175,8 @@ const simulatorView = createSimulatorView(
     queueMicrotask(refresh);
     return binding;
   },
+  deleteSimulatorObject,
+  renameSimulatorObject,
 );
 const playfieldView = createPlayfieldView($("playfield-view"), (hole, name) => {
   setSensorLocation(hole, name);
@@ -229,8 +225,8 @@ function toast(message) {
     $("toast").hidden = true;
   }, 5000);
 }
-function confirmReplace(message) {
-  if (!hasChanges && !sourceDirty && !viewDirty) return Promise.resolve(true);
+function confirmReplace(message, alwaysConfirm = false) {
+  if (!alwaysConfirm && !hasChanges && !sourceDirty && !viewDirty) return Promise.resolve(true);
   $("confirm-message").textContent = message;
   $("confirm-dialog").showModal();
   return new Promise((resolve) => {
@@ -440,10 +436,10 @@ function editCounter(index) {
   $("add-dialog").querySelector("h2").textContent = "Edit counter";
   $("object-kind").value = "Counter";
   $("object-kind").disabled = true;
+  $("object-kind-field").hidden = true;
   $("object-name").value = base.Counters[index];
   $("add-error").textContent = "";
   $("add-form").querySelector("[type=submit]").textContent = "Save counter";
-  $("delete-counter").hidden = false;
   updateObjectPorts();
   $("add-dialog").showModal();
 }
@@ -691,6 +687,81 @@ $("apply-handler").onclick = () => {
     Blockly.Events.setGroup(false);
   }
 };
+function findObjectRoot(name, kind) {
+  return workspace.getTopBlocks(false).find(
+    (block) => rootTypes[block.type] === kind &&
+      block.getFieldValue("NAME").toLowerCase() === name.toLowerCase(),
+  );
+}
+function renameSimulatorObject(oldName, kind, name) {
+  if (sourceDirty) {
+    toast("Apply your handler source edits before renaming a game object.");
+    return false;
+  }
+  if (!validIdentifier(name)) {
+    toast("Use a letter or underscore first, followed by letters, digits, or underscores.");
+    return false;
+  }
+  const key = oldName.toLowerCase();
+  const index = kind === "Counter" ? (base.Counters || []).findIndex(
+    (counter) => counter.toLowerCase() === key,
+  ) : -1;
+  const root = kind === "Counter" ? undefined : findObjectRoot(oldName, kind);
+  if (index < 0 && !root) {
+    toast("This object is no longer available. Reset the simulation to reload.");
+    return false;
+  }
+  const names = [
+    ...(base.Counters || []).filter((_, counterIndex) => counterIndex !== index),
+    ...workspace.getTopBlocks(false).filter(
+      (block) => block !== root && (block.type === "pb_indicator" || block.type === "pb_rollover"),
+    ).map((block) => block.getFieldValue("NAME")),
+  ];
+  if (names.some((existing) => existing.toLowerCase() === name.toLowerCase())) {
+    toast("That name already exists (ignoring case).");
+    return false;
+  }
+  Blockly.Events.setGroup(true);
+  try {
+    if (root) root.setFieldValue(name, "NAME");
+    else base.Counters[index] = name;
+    updateReferences(oldName, name);
+    if (kind === "Rollover") renameSensorLocations(base, oldName, name);
+  } finally {
+    Blockly.Events.setGroup(false);
+  }
+  hasChanges = true;
+  refresh();
+  return true;
+}
+
+async function deleteSimulatorObject(name, kind) {
+  if (sourceDirty) {
+    toast("Apply your handler source edits before deleting a game object.");
+    return;
+  }
+  const index = kind === "Counter" ? (base.Counters || []).findIndex(
+    (counter) => counter.toLowerCase() === name.toLowerCase(),
+  ) : -1;
+  const root = kind === "Counter" ? undefined : findObjectRoot(name, kind);
+  if (index < 0 && !root) {
+    toast("This object is no longer available. Reset the simulation to reload.");
+    return;
+  }
+  if (!await confirmReplace(`Delete ${name}? Existing bindings and handler references may need to be reassigned.`, true))
+    return;
+  if (root) {
+    if (selected === root) selected = null;
+    root.dispose(false);
+  } else {
+    base.Counters.splice(index, 1);
+  }
+  hasChanges = true;
+  refresh();
+  updateInspector();
+  toast(`${name} deleted. Reset simulation to reload.`);
+}
+
 $("delete-object").onclick = async () => {
   if (!selected) return;
   const root = selected;
@@ -916,13 +987,13 @@ function openAddObject({ kind, hole, backbox = false } = {}) {
   if (hole) dialog.dataset.hole = hole;
   if (kind) dialog.dataset.createKind = kind;
   if (backbox) dialog.dataset.backbox = "true";
-  $("delete-counter").hidden = true;
   if (kind) {
     const location = hole ? ` at ${hole}` : backbox ? " on backbox" : "";
     dialog.querySelector("h2").textContent = `Create ${kind.toLowerCase()}${location}`;
     $("object-kind").value = kind;
   } else dialog.querySelector("h2").textContent = "Add game object";
   $("object-kind").disabled = Boolean(kind);
+  $("object-kind-field").hidden = false;
   $("object-name").value = "";
   $("object-display").value = "";
   $("object-display").disabled = !backbox;
@@ -941,14 +1012,6 @@ $("discard-json").onclick = () => {
 $("discard-bindings").onclick = () => {
   viewDirty = false;
   switchView("bindings");
-};
-$("delete-counter").onclick = () => {
-  const index = Number($("add-dialog").dataset.counterIndex);
-  base.Counters.splice(index, 1);
-  $("add-dialog").close();
-  hasChanges = true;
-  refresh();
-  toast("Counter removed. Check remaining references and bindings.");
 };
 $("close-dialog").onclick = () => $("add-dialog").close();
 $("add-form").onsubmit = (event) => {

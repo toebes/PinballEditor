@@ -332,6 +332,18 @@ export function validateGame(game) {
       if (type === "display" && Object.hasOwn(binding, "region") && !isBackboxRegion(binding.region))
         add(`Display ID "${binding.ID}" needs a region inside the ${backboxWidth} × ${backboxHeight} backbox.`);
       if (type === "display") {
+        for (const field of ["backgroundColor", "labelColor", "valueColor", "onTextColor", "offTextColor"]) {
+          if (binding[field] === "transparent") continue;
+          if (Object.hasOwn(binding, field) &&
+              (typeof binding[field] !== "string" || !/^#[0-9a-f]{6}$/i.test(binding[field])))
+            add(`Display ID "${binding.ID}" must use a #RRGGBB color or transparent for ${field}.`);
+        }
+        if (Object.hasOwn(binding, "borderStyle") && !["none", "solid", "double"].includes(binding.borderStyle))
+          add(`Display ID "${binding.ID}" must use none, solid, or double for borderStyle.`);
+        for (const field of ["labelAlign", "valueAlign"]) {
+          if (Object.hasOwn(binding, field) && !["left", "center", "right"].includes(binding[field]))
+            add(`Display ID "${binding.ID}" must use left, center, or right for ${field}.`);
+        }
         for (const field of ["label", "onText", "offText"]) {
           if (Object.hasOwn(binding, field) && typeof binding[field] !== "string")
             add(`Display ID "${binding.ID}" must use a string for ${field}.`);

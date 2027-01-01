@@ -760,23 +760,6 @@ textarea {
 #backbox-region-dialog .confirm-actions {
   flex-wrap: wrap;
 }
-.backbox-region-preview {
-  position: relative;
-  width: min(100%, 80vh);
-  aspect-ratio: 5 / 3;
-  margin-inline: auto;
-  overflow: hidden;
-  border-radius: 6px;
-  background: #18212c;
-  cursor: crosshair;
-  touch-action: none;
-}
-.backbox-region-preview img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  pointer-events: none;
-}
 .backbox-region-selection {
   position: absolute;
   border: 2px solid #93c5fd;
@@ -788,10 +771,88 @@ textarea {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
+.backbox-region-appearance,
 .backbox-indicator-text {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+.backbox-text-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+.backbox-text-field > label {
+  grid-column: 1 / -1;
+}
+.backbox-text-field input[type="text"] {
+  width: 100%;
+}
+.backbox-label-appearance {
+  align-items: end;
+}
+.backbox-label-appearance > label {
+  margin-bottom: 0;
+}
+.backbox-label-appearance :is(#backbox-region-label, .backbox-color-swatch) {
+  align-self: end;
+}
+.backbox-label-appearance select {
+  display: block;
+}
+.backbox-background-field,
+.backbox-value-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.backbox-background-field > label,
+.backbox-value-field > label {
+  margin: 0;
+}
+.backbox-color-swatch {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: linear-gradient(var(--swatch-color), var(--swatch-color)),
+    conic-gradient(#e2e8f0 25%, #94a3b8 0 50%, #e2e8f0 0 75%, #94a3b8 0) 0 0 / 12px 12px;
+}
+.backbox-text-color-picker:popover-open {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.backbox-inline-color {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+}
+.backbox-inline-color label {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.backbox-inline-color input[type="range"] {
+  width: 100%;
+  margin: 0;
+}
+.backbox-color-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+}
+.backbox-color-preview input[type="color"] {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  cursor: pointer;
 }
 .playfield-display-regions {
   position: absolute;
@@ -808,6 +869,12 @@ textarea {
   background: #101821bb;
   pointer-events: auto;
 }
+.playfield-display-regions [data-border-style="solid"] {
+  border: 1px solid #c9d7e3;
+}
+.playfield-display-regions [data-border-style="double"] {
+  border: 3px double #c9d7e3;
+}
 .playfield-display-regions dt {
   position: absolute;
   width: 1px;
@@ -823,6 +890,7 @@ textarea {
 }
 .playfield-display-regions .has-display-label dt {
   position: static;
+  justify-self: stretch;
   width: auto;
   height: auto;
   clip-path: none;
@@ -830,6 +898,8 @@ textarea {
   font-size: 11px;
 }
 .playfield-display-regions dd {
+  justify-self: stretch;
+  text-align: center;
   margin: 0;
   color: #ffdb92;
   font: 600 15px var(--mono);
@@ -838,6 +908,11 @@ textarea {
 .playfield-display-regions [tabindex] {
   cursor: grab;
   touch-action: none;
+}
+.sim-playfield-layout .playfield-holes:not(.sim-game-active)
+  .playfield-display-regions [data-display-index]:not(.selected-backbox-region) {
+  outline: 2px solid #909090;
+  outline-offset: -2px;
 }
 .playfield-display-regions .selected-backbox-region {
   z-index: 1;
@@ -857,6 +932,10 @@ textarea {
 }
 .has-backbox-regions .playfield-screen-actions {
   position: relative;
+  pointer-events: none;
+}
+.has-backbox-regions:not(.drawing-backbox-region) .playfield-screen-actions button:enabled {
+  pointer-events: auto;
 }
 .playfield-display {
   display: grid;
@@ -1347,6 +1426,15 @@ dialog form > .primary {
   flex: 1 1 280px;
   min-width: 0;
 }
+.sim-unplaced-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 8px;
+}
+.sim-unplaced-heading h3 {
+  margin: 0;
+}
 .sim-playfield-layout .playfield-axis-label {
   visibility: hidden;
 }
@@ -1454,11 +1542,12 @@ dialog form > .primary {
 .sim-counters,
 .sim-lights {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 155px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   grid-auto-rows: 82px;
   gap: 12px;
 }
 .sim-counter {
+  position: relative;
   background: white;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -1477,7 +1566,7 @@ dialog form > .primary {
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  padding: 7px 10px 3px;
+  padding: 28px 10px 3px;
   min-width: 0;
   overflow: auto;
 }
@@ -1485,17 +1574,29 @@ dialog form > .primary {
   flex-shrink: 0;
 }
 .sim-item-name {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
   color: #263643;
   font-size: 12px;
   font-weight: 400;
   line-height: normal;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.sim-light .sim-item-name {
-  align-self: stretch;
-  min-height: 18px;
-  padding-right: 26px;
-  text-align: left;
+.sim-item-heading input {
+  width: 100%;
+  min-width: 0;
+  font-size: 12px;
+}
+.sim-light-card .sim-item-heading {
+  position: absolute;
+  top: 7px;
+  left: 11px;
+  right: 68px;
 }
 .sim-lamps {
   display: flex;
@@ -1587,10 +1688,17 @@ dialog form > .primary {
   color: var(--blue);
   padding: 7px 10px;
 }
-.sim-light-card .sim-edit-blocks {
+.sim-counter > .sim-item-heading {
+  padding-right: 26px;
+}
+.sim-object-actions {
   position: absolute;
   top: 6px;
   right: 6px;
+  display: flex;
+  gap: 4px;
+}
+.sim-object-actions button {
   display: grid;
   place-items: center;
   width: 28px;
@@ -1641,9 +1749,6 @@ dialog form > .primary {
 }
 .split-view .editor-toolbar {
   padding: 0 10px;
-}
-.split-view :is(.sim-counters, .sim-lights) {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 135px), 1fr));
 }
 .sim-changed {
   background: #fff1cf;

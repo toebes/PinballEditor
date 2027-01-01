@@ -73,9 +73,7 @@ export function createPlayfieldBoard(onHole) {
       }
     },
     setTouchscreen(bindings, runAction) {
-      board.querySelector("h2").textContent = runAction
-        ? "Touchscreen"
-        : "Touchscreen preview";
+      board.querySelector("h2").hidden = Boolean(runAction);
       displayFields = (bindings.display || []).map((binding, index) => {
         const { ID, object } = binding;
         const field = document.createElement("div");
@@ -83,12 +81,19 @@ export function createPlayfieldBoard(onHole) {
         const label = document.createElement("dt");
         const value = document.createElement("dd");
         label.textContent = binding.label ?? screenLabel(ID || object);
+        label.style.color = binding.labelColor ?? "";
+        label.style.textAlign = binding.labelAlign ?? "";
+        value.style.textAlign = binding.valueAlign ?? "";
+        value.style.color = binding.valueColor ?? "";
         label.hidden = binding.label === "";
         field.title = String(object ?? ID ?? "");
         field.append(label, value);
         const positioned = isBackboxRegion(binding.region);
         if (positioned) {
           positionBackboxRegion(field, binding.region);
+          field.style.backgroundColor = binding.backgroundColor ?? "";
+          if (binding.borderStyle === "solid" || binding.borderStyle === "double")
+            field.dataset.borderStyle = binding.borderStyle;
           if (binding.label) field.classList.add("has-display-label");
           if (runAction) {
             field.tabIndex = 0;
@@ -132,12 +137,16 @@ export function createPlayfieldBoard(onHole) {
       return null;
     },
     updateTouchscreen(readValue, canRun = () => false) {
-      for (const { binding, object, value } of displayFields) {
+      for (const { binding, object, value, positioned } of displayFields) {
         if (object === undefined) {
           value.textContent = binding.label === undefined ? screenLabel(binding.ID) : "—";
           continue;
         }
         const state = readValue(object);
+        if (positioned) {
+          const color = state === true ? binding.onTextColor : state === false ? binding.offTextColor : undefined;
+          value.style.color = color ?? binding.valueColor ?? "";
+        }
         if (state === true) value.textContent = binding.onText ?? "On";
         else if (state === false) value.textContent = binding.offText ?? "Off";
         else value.textContent = String(state ?? "—");
