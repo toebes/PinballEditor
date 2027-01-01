@@ -16,6 +16,7 @@ export function isGameStartAction(binding) {
 export function createPlayfieldBoard(onHole) {
   const template = document.querySelector("#playfield-board-template");
   const board = template.content.firstElementChild.cloneNode(true);
+  const surface = board.querySelector(".playfield-surface");
   const display = board.querySelector(".playfield-display");
   const regions = board.querySelector(".playfield-display-regions");
   const actions = board.querySelector(".playfield-screen-actions");
@@ -31,12 +32,14 @@ export function createPlayfieldBoard(onHole) {
     span.textContent = label;
     span.style.gridArea = `${row} / ${column}`;
     span.setAttribute("aria-hidden", "true");
-    board.append(span);
+    surface.append(span);
   }
 
   const columns = [...playfieldColumns];
+  // The launch lane has a wider gap before column L.
+  const gridColumn = (column) => column + (columns[column] === "L" ? 3 : 2);
   for (const [column, letter] of columns.entries())
-    axisLabel(letter, 2, column + 2);
+    axisLabel(letter, 2, gridColumn(column));
   for (let row = 1; row <= playfieldRows; row++) {
     axisLabel(row, row + 2, 1);
     for (const [column, letter] of columns.entries()) {
@@ -45,14 +48,14 @@ export function createPlayfieldBoard(onHole) {
       const slot = document.createElement("div");
       slot.className = "playfield-hole-slot";
       slot.dataset.hole = id;
-      slot.style.gridArea = `${row + 2} / ${column + 2}`;
+      slot.style.gridArea = `${row + 2} / ${gridColumn(column)}`;
       const button = document.createElement("button");
       button.type = "button";
       button.className = "playfield-hole";
       button.onclick = () => onHole(id);
       holes.set(id, button);
       slot.append(button);
-      board.append(slot);
+      surface.append(slot);
     }
   }
 
