@@ -29,7 +29,8 @@ import {
 } from "./model.js";
 
 const $ = (id) => document.getElementById(id);
-const storageKey = "pinball-studio-draft-v1";
+const embeddedGame = $("simulator-game");
+const storageKey = embeddedGame?.dataset.draftKey ?? "pinball-studio-draft-v1";
 let base = emptyGame();
 let originals = new Map();
 let selected = null;
@@ -292,8 +293,13 @@ function refresh() {
     const issues = validateGame(game);
     showIssues(issues);
     if (!issues.some((issue) => issue.severity === "error")) {
-      localStorage.setItem(storageKey, JSON.stringify(game));
-      $("draft-state").textContent = "Saved in this browser";
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(game));
+        $("draft-state").textContent = "Saved in this browser";
+      } catch (error) {
+        if (!embeddedGame) throw error;
+        $("draft-state").textContent = "Export JSON to save";
+      }
     } else $("draft-state").textContent = "Resolve issues to save";
   } catch (error) {
     showIssues([{ message: error.message, severity: "error" }]);
@@ -1111,6 +1117,7 @@ $("new-game").onclick = async () => {
   }
 };
 async function sampleGame() {
+  if (embeddedGame) return parseGameJson(embeddedGame.textContent);
   const response = await fetch("/red-baron.game.json");
   if (!response.ok)
     throw new Error("Could not load the bundled Red Baron example.");
@@ -1121,12 +1128,12 @@ $("sample").onclick = async () => {
     const game = await sampleGame();
     if (
       await confirmReplace(
-        "Replace this workspace with the bundled Red Baron game?",
+        `Replace this workspace with the bundled ${game.name} game?`,
       )
     ) {
       replaceGame(game);
       switchView("blocks");
-      toast("Red Baron loaded");
+      toast(`${game.name} loaded`);
     }
   } catch (error) {
     toast(error.message);
@@ -1173,10 +1180,21 @@ function migrateDraftSensorLocations(game) {
 
 async function initialize() {
   try {
-    const draft = localStorage.getItem(storageKey);
+    let draft;
+    try {
+      draft = localStorage.getItem(storageKey);
+    } catch (error) {
+      if (!embeddedGame) throw error;
+    }
     const game = draft ? parseGameJson(draft) : await sampleGame();
-    const marker = draft && migrateDraftSensorLocations(game);
+    const marker = draft && !embeddedGame && migrateDraftSensorLocations(game);
     replaceGame(game);
+    if (embeddedGame) {
+      document.title = game.name;
+      document.querySelector(".machine-actions").hidden = true;
+      $("sample").textContent = "Load embedded game";
+      switchView("simulator");
+    }
     if (marker) {
       try {
         if (localStorage.getItem(storageKey) === JSON.stringify(collect()))
