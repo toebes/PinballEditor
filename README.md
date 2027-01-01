@@ -54,7 +54,7 @@ This editor creates game definitions. Hardware upload, the ESP32 game runtime, a
 
 ## Simulator
 
-Run `npm run build:simulator` to generate `dist/simulator.html`, a single-file page that opens the bundled Red Baron game with **Simulator**, **Split view**, and **Game JSON** tabs. You can edit directly in the Simulator, use Blockly in Split view, and export the game JSON. Open it directly or upload it to a static host. To embed a different game, run `npm run build:simulator -- "path/to/game.game.json"`. Add `--play-only` to leave out editing and Game JSON. Generate the standalone page after any editor build.
+Run `npm run build:simulator` to generate `dist/simulator.html`, a single-file page that opens the bundled Red Baron game with **Simulator** and **Game JSON** tabs. Use the handler dialog to edit Blockly or source text without leaving the Simulator. Open the page directly or upload it to a static host. To embed a different game, run `npm run build:simulator -- "path/to/game.game.json"`. Add `--play-only` to leave out editing and Game JSON. Generate the standalone page after any editor build.
 
 Open the **Simulator** tab to run the current game definition locally. It runs `on-PowerOn`, initializes counters to zero and lights Off, and provides the configured touchscreen actions, including **Start Game**. Rollover clicks represent separate ball arrivals, gated by `GameActive` when declared. Indicators are display-only; their state and color change only through game handlers.
 

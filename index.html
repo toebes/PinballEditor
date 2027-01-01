@@ -150,18 +150,14 @@
           <div id="selected-type" class="type-label">BEHAVIOR</div>
           <h3 id="selected-name"></h3>
           <div id="selected-bindings" class="binding-summary"></div>
-          <label for="handler-source">Handler program</label
-          ><textarea
-            id="handler-source"
-            spellcheck="false"
-            placeholder="An empty handler is valid."
-          ></textarea>
-          <button id="apply-handler" class="apply-handler">
-            Apply source to blocks
-          </button>
-          <p id="source-note" class="muted">
-            Changes here apply when you press the button.
-          </p>
+          <div id="inspector-source-slot">
+            <div id="handler-source-panel">
+              <label for="handler-source">Handler program</label>
+              <textarea id="handler-source" spellcheck="false" placeholder="An empty handler is valid."></textarea>
+              <button id="apply-handler" class="apply-handler">Apply source to blocks</button>
+              <p id="source-note" class="muted">Changes here apply when you press the button.</p>
+            </div>
+          </div>
           <button id="delete-object" class="danger-quiet">Delete object</button>
         </div>
         <div class="reference">
@@ -364,6 +360,24 @@
           <button class="primary" type="submit">Save region</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="handler-dialog" aria-labelledby="handler-dialog-title">
+      <div class="handler-dialog-panel">
+        <header class="dialog-heading">
+          <h2 id="handler-dialog-title">Edit handler</h2>
+          <button id="handler-dialog-close" type="button">Done</button>
+        </header>
+        <div class="handler-dialog-tabs" role="tablist" aria-label="Handler editor">
+          <button id="handler-blocks-tab" type="button" role="tab" aria-controls="handler-blocks-pane" aria-selected="true">Blocks</button>
+          <button id="handler-text-tab" type="button" role="tab" aria-controls="handler-text-pane" aria-selected="false" tabindex="-1">Text</button>
+        </div>
+        <div id="handler-blocks-pane" role="tabpanel" aria-labelledby="handler-blocks-tab"></div>
+        <div id="handler-text-pane" role="tabpanel" aria-labelledby="handler-text-tab" hidden>
+          <div id="dialog-source-slot"></div>
+          <button id="discard-handler-text" type="button" hidden>Discard text edits</button>
+        </div>
+        <p id="handler-dialog-status" role="status" hidden></p>
+      </div>
     </dialog>
     <script type="module" src="/src/main.js"></script>
     <template id="playfield-board-template">

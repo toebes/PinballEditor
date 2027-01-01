@@ -548,6 +548,76 @@ textarea {
   color: #365f98;
   background: #f4f7fc;
 }
+#handler-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 12px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+#handler-dialog[open] {
+  display: grid;
+  place-items: center;
+}
+.handler-dialog-panel {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  width: min(100%, 1000px);
+  height: min(100%, 720px);
+  min-height: 0;
+  padding: 16px;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 20px 100px #20334430;
+}
+.handler-dialog-panel h2 {
+  margin: 0;
+}
+.handler-dialog-tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+.handler-dialog-tabs [aria-selected="true"] {
+  background: #edf2fa;
+  color: var(--blue);
+}
+#handler-blocks-pane,
+#handler-text-pane,
+#dialog-source-slot,
+#dialog-source-slot #handler-source-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#dialog-source-slot,
+#dialog-source-slot #handler-source-panel,
+#dialog-source-slot textarea {
+  flex: 1;
+}
+#dialog-source-slot textarea {
+  width: 100%;
+  min-height: 0;
+  padding: 10px;
+  resize: none;
+  font-family: var(--mono);
+}
+#discard-handler-text {
+  align-self: start;
+}
+#handler-dialog-status {
+  margin: 0;
+  font-size: 13px;
+}
 .muted {
   font-size: 11px;
   color: #8b97a4;
@@ -1410,6 +1480,7 @@ dialog form > .primary {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-left: auto;
 }
 .sim-actions {
   display: flex;

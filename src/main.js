@@ -29,8 +29,9 @@ import {
 } from "./model.js";
 
 const $ = (id) => document.getElementById(id);
+const handlerDialog = $("handler-dialog");
 const embeddedGame = $("simulator-game");
-const standaloneViews = new Set(["simulator", "split", "json"]);
+const standaloneViews = new Set(["simulator", "json"]);
 if (embeddedGame) {
   for (const tab of document.querySelectorAll("[data-view]")) {
     tab.hidden = !standaloneViews.has(tab.dataset.view);
@@ -98,7 +99,8 @@ const simulatorView = createSimulatorView(
       toast("No Blockly component found for " + name);
       return;
     }
-    selectRoot(root);
+    if (followSensor) selectRoot(root);
+    else openHandlerDialog(root);
   },
   (hole, name, previousName) => {
     const locations = getSensorLocations(base);
@@ -312,7 +314,7 @@ function refresh() {
     $("draft-state").textContent = "Incomplete blocks";
   }
   focusCanvas();
-  if (showAllObjects) layoutObjects();
+  if (showAllObjects && !handlerDialog.open) layoutObjects();
   if (currentView === "playfield") updatePlayfield();
   renderExplorer();
   if (selected && !sourceDirty) updateInspector();
@@ -365,11 +367,11 @@ function selectRoot(root, center = true) {
   selected = root;
   if (root) {
     focusedId = root.id;
-    if (showAllObjects && root.type === "pb_indicator") setOverview(false);
+    if (showAllObjects && root.type === "pb_indicator" && !handlerDialog.open) setOverview(false);
     else focusCanvas();
     root.select();
     if (center) {
-      if (currentView !== "split") switchView(embeddedGame ? "split" : "blocks");
+      if (currentView !== "split") switchView(embeddedGame ? "simulator" : "blocks");
       if (showAllObjects) workspace.centerOnBlock(root.id);
       else workspace.scroll(0, 0);
     }
@@ -461,6 +463,7 @@ function updateInspector() {
   $("inspector-content").hidden = !selected;
   if (!selected || sourceDirty) return;
   const name = selected.getFieldValue("NAME");
+  $("handler-dialog-title").textContent = name;
   const indicator = selected.type === "pb_indicator";
   $("selected-type").textContent = rootTypes[selected.type].toUpperCase();
   $("selected-name").textContent = name;
@@ -514,7 +517,7 @@ function focusCanvas() {
   for (const root of workspace.getTopBlocks(false)) {
     const visible =
       !rootTypes[root.type] ||
-      (showAllObjects ? root.type !== "pb_indicator" : root.id === focusedId);
+      (showAllObjects && !handlerDialog.open ? root.type !== "pb_indicator" : root.id === focusedId);
     const svg = root.getSvgRoot();
     if (svg) svg.style.display = visible ? "" : "none";
     for (const child of root.getDescendants(false))
@@ -530,6 +533,112 @@ function focusCanvas() {
   else if (root) $("workspace-title").textContent = root.getFieldValue("NAME");
   else $("workspace-title").textContent = "Add an object to start";
 }
+const handlerCanvasHome = $("canvas").parentElement;
+let handlerWidgetParents = [];
+let handlerViewport;
+let handlerRoot;
+let handlerRootWasDeletable;
+
+function handlerMessage(message) {
+  const status = $("handler-dialog-status");
+  status.textContent = message;
+  status.hidden = !message;
+}
+
+function closeBlocklyPopups() {
+  Blockly.WidgetDiv.hide();
+  Blockly.DropDownDiv.hideWithoutAnimation();
+  Blockly.Tooltip.hide();
+}
+
+function selectHandlerTab(tab) {
+  if (tab === "blocks" && sourceDirty) {
+    handlerMessage("Apply or discard the text edits before switching to Blocks.");
+    return false;
+  }
+  closeBlocklyPopups();
+  for (const name of ["blocks", "text"]) {
+    const active = name === tab;
+    const button = $(`handler-${name}-tab`);
+    button.setAttribute("aria-selected", String(active));
+    button.tabIndex = active ? 0 : -1;
+    $(`handler-${name}-pane`).hidden = !active;
+  }
+  handlerMessage("");
+  if (tab === "blocks") Blockly.svgResize(workspace);
+  return true;
+}
+
+function openHandlerDialog(root) {
+  if (sourceDirty && selected?.id !== root.id) {
+    toast("Apply your source edits before selecting another object.");
+    return;
+  }
+  closeBlocklyPopups();
+  handlerViewport = { x: workspace.scrollX, y: workspace.scrollY };
+  handlerRoot = root;
+  handlerRootWasDeletable = root.isDeletable();
+  root.setDeletable(false);
+  const widgets = [
+    Blockly.WidgetDiv.getDiv(), Blockly.DropDownDiv.getContentDiv().parentElement, Blockly.Tooltip.getDiv(),
+  ].filter(Boolean);
+  handlerWidgetParents = widgets.map((node) => [node, node.parentElement]);
+  handlerDialog.append(...widgets);
+  $("handler-blocks-pane").append($("canvas"));
+  $("dialog-source-slot").append($("handler-source-panel"));
+  $("canvas").hidden = false;
+  handlerDialog.showModal();
+  selectRoot(root, false);
+  const tab = sourceDirty ? "text" : "blocks";
+  $("discard-handler-text").hidden = !sourceDirty;
+  selectHandlerTab(tab);
+  if (tab === "blocks") workspace.centerOnBlock(root.id);
+  $(`handler-${tab}-tab`).focus();
+}
+
+function canCloseHandlerDialog() {
+  if (!sourceDirty) return true;
+  handlerMessage("Apply or discard the text edits before closing.");
+  return false;
+}
+
+$("handler-dialog-close").onclick = () => {
+  if (canCloseHandlerDialog()) handlerDialog.close();
+};
+handlerDialog.oncancel = (event) => {
+  if (!canCloseHandlerDialog()) event.preventDefault();
+};
+handlerDialog.onclose = () => {
+  closeBlocklyPopups();
+  for (const [node, parent] of handlerWidgetParents) parent.append(node);
+  handlerWidgetParents = [];
+  handlerCanvasHome.append($("canvas"));
+  $("inspector-source-slot").append($("handler-source-panel"));
+  $("canvas").hidden = currentView !== "blocks" && currentView !== "split";
+  if (!handlerRoot.isDisposed()) handlerRoot.setDeletable(handlerRootWasDeletable);
+  handlerRoot = null;
+  focusCanvas();
+  if (!$("canvas").hidden) Blockly.svgResize(workspace);
+  workspace.scroll(handlerViewport.x, handlerViewport.y);
+};
+for (const tab of ["blocks", "text"]) {
+  const button = $(`handler-${tab}-tab`);
+  button.onclick = () => selectHandlerTab(tab);
+  button.onkeydown = (event) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === "Home" ? "blocks" : event.key === "End" ? "text" :
+      tab === "blocks" ? "text" : "blocks";
+    if (selectHandlerTab(next)) $(`handler-${next}-tab`).focus();
+  };
+}
+$("discard-handler-text").onclick = () => {
+  sourceDirty = false;
+  $("discard-handler-text").hidden = true;
+  handlerMessage("");
+  updateInspector();
+  $("handler-source").focus();
+};
 function layoutObjects() {
   const roots = [
     ...workspace.getBlocksByType("pb_rollover", false),
@@ -675,6 +784,10 @@ $("game-name").oninput = () => {
 $("handler-source").oninput = () => {
   sourceDirty = true;
   $("handler-source").classList.add("inspector-source-dirty");
+  if (handlerDialog.open) {
+    $("discard-handler-text").hidden = false;
+    handlerMessage("");
+  }
 };
 $("json-source").oninput = () => {
   viewDirty = true;
@@ -693,9 +806,13 @@ $("apply-handler").onclick = () => {
     hasChanges = true;
     refresh();
     updateInspector();
-    toast("Handler updated");
+    if (handlerDialog.open) {
+      $("discard-handler-text").hidden = true;
+      handlerMessage("Handler updated.");
+    } else toast("Handler updated");
   } catch (error) {
-    toast(error.message);
+    if (handlerDialog.open) handlerMessage(error.message);
+    else toast(error.message);
   } finally {
     Blockly.Events.setGroup(false);
   }

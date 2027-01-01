@@ -30,16 +30,14 @@ export function createSimulatorView(
     return el;
   };
   const header = element("div", undefined, "sim-heading");
-  const heading = element("div");
-  heading.append(
-    element("h2", "Playfield simulator"),
-    element(
-      "p",
-      editable
-        ? "Click an assigned hole to send a ball arrival. Right-click for playfield actions."
-        : "Click Start Game on the backbox, then click an assigned hole or a rollover lamp to play.",
-    ),
-  );
+  if (!editable) {
+    const heading = element("div");
+    heading.append(
+      element("h2", "Pinball"),
+      element("p", "Click Start Game on the backbox, then click an assigned hole or a rollover lamp to play."),
+    );
+    header.append(heading);
+  }
   const reset = element("button", "Reset simulation");
   reset.id = "reset-simulation";
   const regionEditor = editable
@@ -54,7 +52,7 @@ export function createSimulatorView(
     headerActions.append(editImage);
   }
   headerActions.append(reset);
-  header.append(heading, headerActions);
+  header.append(headerActions);
   const actionBar = element("div", undefined, "sim-actions");
   const status = element("p", undefined, "sim-status");
   status.setAttribute("role", "status");
@@ -512,8 +510,9 @@ export function createSimulatorView(
         : runtime.objects.has("gameactive")
           ? runtime.active()
             ? "Game active · rollovers enabled"
-            : "Game inactive · press Start Game"
+            : ""
           : "Ready · rollovers enabled";
+    status.hidden = !status.textContent;
     status.classList.toggle("error-text", !!runtime.error);
     const text = runtime.log.join("\n");
     if (logs.dataset.text !== text) {
@@ -765,6 +764,7 @@ export function createSimulatorView(
       load(getGame());
     } catch (error) {
       status.textContent = "Cannot simulate: " + error.message;
+      status.hidden = false;
     }
   };
   const timer = setInterval(() => {
