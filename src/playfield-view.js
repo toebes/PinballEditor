@@ -13,7 +13,7 @@ export function isGameStartAction(binding) {
     String(binding.activate).toLowerCase() === "gamestart";
 }
 
-export function createPlayfieldBoard(onHole) {
+export function createPlayfieldBoard(onHole, onEditHole) {
   const template = document.querySelector("#playfield-board-template");
   const board = template.content.firstElementChild.cloneNode(true);
   const surface = board.querySelector(".playfield-surface");
@@ -53,8 +53,21 @@ export function createPlayfieldBoard(onHole) {
       button.type = "button";
       button.className = "playfield-hole";
       button.onclick = () => onHole(id);
+      const popup = document.createElement("div");
+      popup.className = "playfield-hole-popup";
+      popup.hidden = true;
+      const nameLabel = document.createElement("span");
+      popup.append(nameLabel);
+      if (onEditHole) {
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "playfield-edit-pencil";
+        edit.textContent = "✎";
+        edit.onclick = () => onEditHole(slot.dataset.rollover);
+        popup.append(edit);
+      }
       holes.set(id, button);
-      slot.append(button);
+      slot.append(button, popup);
       surface.append(slot);
     }
   }
@@ -72,8 +85,19 @@ export function createPlayfieldBoard(onHole) {
       for (const [id, button] of holes) {
         const name = placements[id];
         const label = name ? `Hole ${id}: ${name}` : `Hole ${id}: empty`;
-        if (name) button.parentElement.dataset.rollover = name;
-        else delete button.parentElement.dataset.rollover;
+        const slot = button.parentElement;
+        const popup = slot.querySelector(".playfield-hole-popup");
+        popup.hidden = !name;
+        if (name) slot.dataset.rollover = name;
+        else delete slot.dataset.rollover;
+        popup.firstElementChild.textContent = name || "";
+        if (onEditHole) {
+          const pencil = popup.querySelector("button");
+          pencil.title = `Edit ${name || "assigned object"}`;
+          pencil.setAttribute("aria-label", pencil.title);
+          if (name) slot.tabIndex = 0;
+          else slot.removeAttribute("tabindex");
+        }
         button.setAttribute("aria-label", label);
         if (selectedHole !== undefined)
           button.setAttribute("aria-pressed", String(selectedHole === id));

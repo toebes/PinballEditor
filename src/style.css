@@ -938,6 +938,7 @@ textarea {
   cursor: pointer;
 }
 .playfield-display-regions {
+  --region-selection-color: #93c5fd;
   position: absolute;
   inset: 0;
   margin: 0;
@@ -1002,19 +1003,55 @@ textarea {
 }
 .playfield-display-regions .selected-backbox-region {
   z-index: 1;
-  outline: 2px solid #93c5fd;
+  outline: 2px solid var(--region-selection-color);
   outline-offset: -2px;
 }
 .backbox-region-resize {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 14px;
-  height: 14px;
-  border: 2px solid #18212c;
-  border-radius: 3px 0 0 0;
-  background: #93c5fd;
+  right: 1px;
+  bottom: 1px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  background: var(--region-selection-color);
+  color: #000;
+  font: 700 17px/1 system-ui, sans-serif;
   cursor: nwse-resize;
+}
+.playfield-edit-pencil {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+}
+.backbox-region-tools {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+.backbox-region-tools.above-region {
+  transform: translateY(calc(-100% - 3px));
+}
+.backbox-region-tools.below-region {
+  transform: translateY(3px);
+}
+.backbox-region-tools.right-of-region {
+  transform: translate(3px, -100%);
+}
+.backbox-region-tools .backbox-region-resize {
+  position: static;
+  width: 22px;
+  height: 22px;
+}
+.backbox-region-tools .backbox-region-pencil {
+  background: var(--region-selection-color);
 }
 .has-backbox-regions .playfield-screen-actions {
   position: relative;
@@ -1073,8 +1110,11 @@ textarea {
 .playfield-hole-slot[data-rollover]:is(:hover, :focus-within) {
   z-index: 2;
 }
-.playfield-hole-slot[data-rollover]:is(:hover, :focus-within)::after {
+.playfield-hole-popup {
   position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   bottom: 100%;
   left: 50%;
   transform: translateX(-50%);
@@ -1084,8 +1124,10 @@ textarea {
   color: white;
   font: 600 12px "DM Sans", sans-serif;
   white-space: nowrap;
-  pointer-events: none;
-  content: attr(data-rollover);
+  visibility: hidden;
+}
+.playfield-hole-slot:is(:hover, :focus-within) .playfield-hole-popup {
+  visibility: visible;
 }
 .playfield-hole,
 .playfield-hole:hover {

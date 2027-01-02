@@ -818,10 +818,10 @@ Note: Invalid parameters default to 0 at runtime with no error given.
 
 - Optional `bindings.backboxImage` stores the 800 × 480 backbox artwork as an embedded image data URL. The Simulator exports the chosen crop as JPEG and displays the existing touchscreen bindings over the artwork.
 - A display binding can include a `region` with integer `x`, `y`, `width`, and `height` in backbox pixels. Coordinates start at the top left. The rectangle must fit inside the 800 × 480 backbox. Right-click empty backbox space and choose **Add** to draw a rectangle. New rectangles have names such as `Box1` and can omit `object` until assigned to a counter or indicator.
-- A display binding's optional `label` appears above its value. Choose **Edit** under **Display Region Actions** to change the label or leave it blank to hide it. An empty string is saved for a hidden label. Older files with the six standard Red Baron displays gain labeled regions on load. Their element identifiers, object assignments, and any existing regions are preserved.
-- Choose **Edit** on an indicator region to set `onText` and `offText`. Missing values display **On** and **Off**. A blank **Off text** saves an empty string and leaves the value area empty when the indicator is off.
+- A display binding's optional `label` appears above its value. Select an assigned region and click its pencil to change the label or leave it blank to hide it. An empty string is saved for a hidden label. Older files with the six standard Red Baron displays gain labeled regions on load. Their element identifiers, object assignments, and any existing regions are preserved.
+- Use the pencil on an indicator region to set `onText` and `offText`. Missing values display **On** and **Off**. A blank **Off text** saves an empty string and leaves the value area empty when the indicator is off.
 - In the Simulator, drag an existing region to move it, or select it and drag its lower-right handle to resize it. Arrow keys move the selected region and Shift+arrow keys resize it.
-- Right-click an empty region and choose an unplaced object from **Counters** or **Indicators**. For an assigned region, **Unplace from backbox** clears the assignment and keeps the rectangle. **Delete** removes the region.
+- Right-click an empty region and choose an unplaced object from **Counters** or **Indicators**. **Unplace from backbox** clears an assigned region and keeps the rectangle. **Delete** is available for empty regions.
 
 - Bindings are maintained separately from game rules and refer to objects by their logical names using case-insensitive comparison. This lets the same game logic use a different wiring layout.
 

@@ -1,6 +1,6 @@
 import { Simulator } from "./simulator.js";
 import { createPlayfieldBoard, isGameStartAction, showPlayfieldMenu } from "./playfield-view.js";
-import { getSensorLocations, isBackboxRegion, setPlayfieldLocation } from "./model.js";
+import { backboxHeight, backboxWidth, getSensorLocations, isBackboxRegion, setPlayfieldLocation } from "./model.js";
 import { createBackboxImageEditor } from "./backbox-image.js";
 import { adjustBackboxRegion, backboxPoint, createBackboxRegionEditor, positionBackboxRegion, regionBetween } from "./backbox-region.js";
 
@@ -73,7 +73,7 @@ export function createSimulatorView(
     if (!rollover) return;
     triggerRollover(rollover, hole);
     onEdit?.(rollover, "Rollover", true);
-  });
+  }, editable ? editPlacedObject : undefined);
   const touchscreen = board.element.querySelector(".playfield-touchscreen");
   touchscreen.tabIndex = -1;
   const selection = element("div", undefined, "backbox-region-selection");
@@ -85,9 +85,16 @@ export function createSimulatorView(
   let drawing = false;
   let drag;
   let selectedRegion;
-  const resizeHandle = element("span", undefined, "backbox-region-resize");
+  const resizeHandle = element("span", "⤡", "backbox-region-resize");
   resizeHandle.setAttribute("aria-hidden", "true");
   resizeHandle.title = "Drag to resize";
+  const editRegionObject = element("button", "✎", "playfield-edit-pencil backbox-region-pencil");
+  const regionTools = element("span", undefined, "backbox-region-tools");
+  editRegionObject.type = "button";
+  editRegionObject.onclick = () => {
+    if (selectedRegion && !board.element.classList.contains("sim-game-active"))
+      openRegionEditor(board.touchscreenItem(selectedRegion));
+  };
   const menu = element("div", undefined, "playfield-menu");
   menu.setAttribute("popover", "auto");
   menu.setAttribute("role", "group");
@@ -129,17 +136,58 @@ export function createSimulatorView(
   const holeSizeObserver = new ResizeObserver(() => {
     const { width } = referenceHole.getBoundingClientRect();
     if (width > 0) controls.style.setProperty("--sim-lamp-diameter", `${width}px`);
+    if (selectedRegion && !drag) positionRegionTools(board.touchscreenItem(selectedRegion).binding.region);
   });
   holeSizeObserver.observe(referenceHole, { box: "border-box" });
+
+  function editPlacedObject(name) {
+    const object = runtime?.objects.get(keyName(name));
+    if (!object) return;
+    const kind = object.kind === "counter" ? "Counter" :
+      Object.hasOwn(runtime.game.Rollovers || {}, object.name) ? "Rollover" : "Indicator";
+    onEdit(object.name, kind);
+  }
+
+  function positionRegionTools({ x, y, width, height }) {
+    const overlay = selectedRegion.parentElement.getBoundingClientRect();
+    const compact = width / backboxWidth * overlay.width < 44 ||
+      height / backboxHeight * overlay.height < 32;
+    const handleParent = compact ? regionTools : selectedRegion;
+    if (resizeHandle.parentElement !== handleParent) handleParent.prepend(resizeHandle);
+    regionTools.hidden = !regionTools.childElementCount;
+    const toolWidth = regionTools.offsetWidth;
+    const toolHeight = regionTools.offsetHeight;
+    const right = (backboxWidth - x - width) / backboxWidth * overlay.width >= toolWidth + 3;
+    const above = !right && y / backboxHeight * overlay.height >= toolHeight + 3;
+    const below = !right && !above &&
+      (backboxHeight - y - height) / backboxHeight * overlay.height >= toolHeight + 3;
+    regionTools.style.left = right ? `${(x + width) / backboxWidth * 100}%` :
+      `min(${x / backboxWidth * 100}%, calc(100% - ${toolWidth}px))`;
+    const bottom = `${(y + height) / backboxHeight * 100}%`;
+    regionTools.style.top = right ? `max(${bottom}, ${toolHeight}px)` :
+      below ? bottom : `${y / backboxHeight * 100}%`;
+    regionTools.classList.toggle("right-of-region", right);
+    regionTools.classList.toggle("above-region", above);
+    regionTools.classList.toggle("below-region", below);
+  }
 
   function selectRegion(field) {
     if (field === selectedRegion) return;
     selectedRegion?.classList.remove("selected-backbox-region");
     resizeHandle.remove();
+    editRegionObject.remove();
+    regionTools.remove();
     selectedRegion = field;
     if (field) {
       field.classList.add("selected-backbox-region");
-      field.append(resizeHandle);
+      field.after(regionTools);
+      const { object, region } = board.touchscreenItem(field).binding;
+      if (object !== undefined) {
+        editRegionObject.title = `Edit ${object}`;
+        editRegionObject.setAttribute("aria-label", editRegionObject.title);
+        regionTools.append(editRegionObject);
+      }
+      positionRegionTools(region);
     }
   }
 
@@ -147,7 +195,10 @@ export function createSimulatorView(
     const previous = drag;
     drag = undefined;
     selection.hidden = true;
-    if (previous?.field) positionBackboxRegion(previous.field, previous.item.binding.region);
+    if (previous?.field) {
+      positionBackboxRegion(previous.field, previous.item.binding.region);
+      positionRegionTools(previous.item.binding.region);
+    }
     if (previous && touchscreen.hasPointerCapture(previous.id))
       touchscreen.releasePointerCapture(previous.id);
   }
@@ -167,7 +218,10 @@ export function createSimulatorView(
   });
   touchscreen.addEventListener("pointerdown", (event) => {
     if (!editable || board.element.classList.contains("sim-game-active") || drag || event.button !== 0) return;
-    const field = drawing ? null : event.target.closest(".playfield-display-regions [data-display-index]");
+    if (editRegionObject.contains(event.target)) return;
+    const resize = event.target === resizeHandle;
+    const field = drawing ? null : resize ? selectedRegion :
+      event.target.closest(".playfield-display-regions [data-display-index]");
     if (!drawing) {
       selectRegion(field);
       if (!field) return;
@@ -178,7 +232,7 @@ export function createSimulatorView(
     drag = {
       ...backboxPoint(touchscreen, event), id: event.pointerId, field,
       item: field ? board.touchscreenItem(field) : null,
-      resize: event.target === resizeHandle,
+      resize,
     };
   });
   function regionAtPointer(event) {
@@ -191,7 +245,8 @@ export function createSimulatorView(
     if (drag?.id !== event.pointerId) return;
     const region = regionAtPointer(event);
     positionBackboxRegion(drag.field || selection, region);
-    if (!drag.field) selection.hidden = !isBackboxRegion(region);
+    if (drag.field) positionRegionTools(region);
+    else selection.hidden = !isBackboxRegion(region);
   });
   touchscreen.addEventListener("pointerup", (event) => {
     if (drag?.id !== event.pointerId) return;
@@ -326,7 +381,7 @@ export function createSimulatorView(
     if (!editable || !runtime) return;
     restoreMenuTooltips();
     if (event.target.closest(".playfield-touchscreen")) {
-      const item = board.touchscreenItem(event.target);
+      const item = board.touchscreenItem(regionTools.contains(event.target) ? selectedRegion : event.target);
       if (drawing || (board.element.classList.contains("sim-game-active") && item?.kind !== "action")) {
         event.preventDefault();
         menu.hidePopover();
@@ -349,18 +404,16 @@ export function createSimulatorView(
         otherActions.append(menuButton("Open Blocks", () => onEdit(binding.activate, "Behavior")));
       } else if (item) {
         const { binding } = item;
-        const object = binding.object === undefined ? undefined : runtime.objects.get(keyName(binding.object));
         const hasRegion = isBackboxRegion(binding.region);
         if (hasRegion && binding.object === undefined) appendRegionAssignments(item);
-        if (binding.region || object?.kind === "counter" || (runtime.game.Indicators || []).includes(object?.name))
-          displayActions.append(menuButton("Edit", () => openRegionEditor(item)));
         if (binding.object !== undefined) {
           menu.prepend(menuButton("Unplace from backbox", () => {
             if (hasRegion) saveRegion(item.index, undefined, binding.region);
             else unplaceDisplay(item.index, binding);
           }));
+        } else {
+          displayActions.append(menuButton("Delete", () => unplaceDisplay(item.index, binding)));
         }
-        displayActions.append(menuButton("Delete", () => unplaceDisplay(item.index, binding)));
       }
       if (displayActions.childElementCount > 1) menu.append(displayActions);
       if (otherActions.childElementCount > 1) menu.append(otherActions);
@@ -379,17 +432,9 @@ export function createSimulatorView(
     const name = getSensorLocations(runtime.game)[hole];
     menu.replaceChildren();
     if (name) {
-      const rollover = placedRollovers.get(hole);
-      const indicator = (runtime.game.Indicators || []).find(
-        (item) => keyName(item) === keyName(name),
-      );
       menu.append(menuButton("Unplace from field", () =>
         changePlacement(hole, null, name),
       ));
-      if (rollover || indicator)
-        menu.append(menuButton("Open Blocks", () =>
-          onEdit(rollover || indicator, rollover ? "Rollover" : "Indicator"),
-        ));
     } else {
       const placedNames = new Set(placedRollovers.values());
       const unplaced = Object.keys(runtime.game.Rollovers || {}).filter(
